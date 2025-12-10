@@ -1,0 +1,119 @@
+import api from '@/app/api/api';
+
+export interface Product {
+  id: number;
+  code: string | null;
+  name: string;
+  status: number | null;
+  saleType: string | null;
+  price: number;
+  cost: number | null;
+  description: string | null;
+  icon: string | null;
+  trackInventory: boolean | null;
+  isKit: boolean;
+  branch: string | null;
+  createdAt: string;
+  categoryId: string;
+  category?: Category;
+  presentations?: ProductPresentation[];
+  inventory?: Inventory;
+}
+
+export interface ProductPresentation {
+  id: number;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  isDefault: boolean;
+  branch: string | null;
+}
+
+export interface Inventory {
+  id: number;
+  productId: number;
+  currentStock: number;
+  minStock: number;
+  maxStock: number | null;
+  trackInventory: boolean;
+  branch: string | null;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  description: string | null;
+  showInPOS: boolean;
+  branch: string | null;
+}
+
+// Respuesta paginada de productos
+export interface ProductsResponse {
+  products: Product[];
+  total: number;
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+  nextOffset: number | null;
+}
+
+// Obtener todos los productos con filtros opcionales y paginación
+export const getAllProducts = async (params?: {
+  search?: string;
+  categoryId?: string;
+  branch?: string;
+  includePresentations?: boolean;
+  includeInventory?: boolean;
+  limit?: number;
+  offset?: number;
+}): Promise<ProductsResponse | Product[]> => {
+  try {
+    const response = await api.get('/products/all', { params });
+    return response.data;
+  } catch (error) {
+    console.error('Error obteniendo productos:', error);
+    throw error;
+  }
+};
+
+// Obtener todas las categorías
+export const getAllCategories = async (): Promise<Category[]> => {
+  try {
+    const response = await api.get('/products/categories/all');
+    return response.data;
+  } catch (error) {
+    console.error('Error obteniendo categorías:', error);
+    throw error;
+  }
+};
+
+// Obtener todas las sucursales únicas
+export const getAllBranches = async (): Promise<string[]> => {
+  try {
+    const response = await api.get('/products/branches');
+    return response.data;
+  } catch (error) {
+    console.error('Error obteniendo sucursales:', error);
+    throw error;
+  }
+};
+
+// Obtener productos por sucursal
+export const getProductsByBranch = async (
+  branch: string,
+  includePresentations?: boolean,
+  includeInventory?: boolean
+): Promise<Product[]> => {
+  try {
+    const params: any = {};
+    if (includePresentations) params.includePresentations = 'true';
+    if (includeInventory) params.includeInventory = 'true';
+    
+    const response = await api.get(`/products/branch/${encodeURIComponent(branch)}`, { params });
+    return response.data;
+  } catch (error) {
+    console.error('Error obteniendo productos por sucursal:', error);
+    throw error;
+  }
+};
+
