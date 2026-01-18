@@ -98,6 +98,30 @@ export const getAllBranches = async (): Promise<string[]> => {
   }
 };
 
+// Obtener un producto por ID
+export const getProductById = async (
+  id: string | number,
+  includePresentations?: boolean,
+  includeInventory?: boolean
+): Promise<Product | null> => {
+  try {
+    const productId = typeof id === 'string' ? id : id.toString();
+    const params: any = {};
+    if (includePresentations) params.includePresentations = 'true';
+    if (includeInventory) params.includeInventory = 'true';
+    
+    const response = await api.get(`/products/${productId}`, { params });
+    return response.data;
+  } catch (error: any) {
+    if (error.response?.status === 404) {
+      console.warn('⚠️ Producto no encontrado con ID:', id);
+      return null;
+    }
+    console.error('Error obteniendo producto por ID:', error);
+    throw error;
+  }
+};
+
 // Obtener productos por sucursal
 export const getProductsByBranch = async (
   branch: string,

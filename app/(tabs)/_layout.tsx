@@ -57,6 +57,51 @@ export default function TabLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="efectivo-express"
+        options={{
+          title: 'Efectivo Express',
+          tabBarIcon: ({ color, focused }) => (
+            <IconSymbol 
+              size={focused ? 26 : 24} 
+              name={focused ? "bolt.fill" : "bolt"} 
+              color={color} 
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="mis-pedidos"
+        options={{
+          title: 'Mis Pedidos',
+          tabBarIcon: ({ color, focused }) => (
+            <IconSymbol 
+              size={focused ? 26 : 24} 
+              name={focused ? "bag.fill" : "bag"} 
+              color={color} 
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="mis-solicitudes"
+        options={{
+          title: 'Mis Solicitudes',
+          tabBarIcon: ({ color, focused }) => (
+            <IconSymbol 
+              size={focused ? 26 : 24} 
+              name={focused ? "doc.text.fill" : "doc.text"} 
+              color={color} 
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="admin"
+        options={{
+          href: null, // Ocultar de la barra de pestañas
+        }}
+      />
       {/* Ocultar otras pantallas */}
       <Tabs.Screen
         name="store"

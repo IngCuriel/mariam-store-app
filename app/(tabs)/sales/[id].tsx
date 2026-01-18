@@ -5,7 +5,13 @@ import api from "../../api/api.js";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 
 export default function SaleDetail() {
-  const { id } = useLocalSearchParams();
+  const params = useLocalSearchParams<{
+    id: string;
+    startDate?: string;
+    endDate?: string;
+    selectedBranch?: string;
+  }>();
+  const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const router = useRouter();
   const [sale, setSale] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -75,7 +81,20 @@ export default function SaleDetail() {
         <TouchableOpacity style={styles.retryButton} onPress={loadSale}>
           <Text style={styles.retryButtonText}>Reintentar</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+        <TouchableOpacity 
+          style={styles.backButton} 
+          onPress={() => {
+            // Pasar los filtros como parámetros para restaurarlos
+            router.push({
+              pathname: '/(tabs)/sales',
+              params: {
+                startDate: params.startDate,
+                endDate: params.endDate,
+                selectedBranch: params.selectedBranch,
+              }
+            } as any);
+          }}
+        >
           <Text style={styles.backButtonText}>Volver</Text>
         </TouchableOpacity>
       </View>
@@ -88,7 +107,20 @@ export default function SaleDetail() {
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButtonHeader}>
+        <TouchableOpacity 
+          onPress={() => {
+            // Pasar los filtros como parámetros para restaurarlos
+            router.push({
+              pathname: '/(tabs)/sales',
+              params: {
+                startDate: params.startDate,
+                endDate: params.endDate,
+                selectedBranch: params.selectedBranch,
+              }
+            } as any);
+          }} 
+          style={styles.backButtonHeader}
+        >
           <IconSymbol name="chevron.left" size={24} color="#333" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Detalle de Venta</Text>

@@ -12,10 +12,12 @@ import {
   FlatList,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { SideMenu } from '@/components/side-menu';
 import { getAllProducts, getAllCategories, getAllBranches, Product, Category } from '@/services/productsApi';
 import { getProductEmoji, getCategoryEmoji } from '@/utils/emojiHelper';
+import { useCart } from '@/contexts/CartContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = (SCREEN_WIDTH - 48) / 2; // 2 columnas con padding
@@ -40,6 +42,14 @@ export default function StoreScreen() {
   const [selectedBranch, setSelectedBranch] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [showCategories, setShowCategories] = useState(true);
+  
+  const router = useRouter();
+  const { getTotalItems } = useCart();
+  const cartItemsCount = getTotalItems();
+  
+  // Nombre de la empresa/aplicación
+  const APP_NAME = 'Mariam Store';
 
   useEffect(() => {
     loadData(true);
@@ -243,89 +253,97 @@ export default function StoreScreen() {
       {/* Side Menu */}
       <SideMenu visible={showMenu} onClose={() => setShowMenu(false)} />
       
-      {/* Header */}
+      {/* Header estilo Amazon */}
       <View style={styles.header}>
-        <TouchableOpacity 
-          onPress={() => setShowMenu(!showMenu)}
-          style={styles.menuButton}
-          hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-        >
-          <IconSymbol 
-            name={showMenu ? "xmark" : "line.3.horizontal"} 
-            size={28} 
-            color="#0984e3" 
-          />
-        </TouchableOpacity>
-        <View style={styles.headerTextContainer}>
-          <Text style={styles.headerTitle}>🛍️ Tienda en Línea</Text>
-          <Text style={styles.headerSubtitle}>
-            {totalProducts > 0 ? `${products.length} de ${totalProducts} productos` : 'Cargando...'}
-          </Text>
-        </View>
-      </View>
-
-      {/* Barra de búsqueda */}
-      <View style={styles.searchContainer}>
-        <View style={styles.searchBar}>
-          <IconSymbol name="magnifyingglass" size={20} color="#7f8c8d" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Buscar productos..."
-            placeholderTextColor="#95a5a6"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            autoCapitalize="none"
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <IconSymbol name="xmark.circle.fill" size={20} color="#95a5a6" />
-            </TouchableOpacity>
-          )}
-        </View>
-        <TouchableOpacity
-          style={[
-            styles.filterButton,
-            (hasActiveFilters || showFilters) && styles.filterButtonActive
-          ]}
-          onPress={() => setShowFilters(!showFilters)}
-          activeOpacity={0.7}
-        >
-          <View style={styles.filterButtonContent}>
-            {showFilters ? (
-              <IconSymbol
-                name="xmark"
-                size={22}
-                color="#fff"
-              />
-            ) : (
-              <View style={styles.filterIconContainer}>
-                {/* Icono de filtro: líneas horizontales con círculo */}
-                <View style={styles.filterIconLines}>
-                  <View style={[styles.filterIconLine, hasActiveFilters && styles.filterIconLineActive]} />
-                  <View style={[styles.filterIconLine, styles.filterIconLineMiddle, hasActiveFilters && styles.filterIconLineActive]} />
-                  <View style={[styles.filterIconLine, hasActiveFilters && styles.filterIconLineActive]} />
-                </View>
-                {/* Círculo indicador de filtros activos */}
-                {hasActiveFilters && (
-                  <View style={styles.filterIconCircle}>
-                    <View style={styles.filterIconCircleInner} />
-                  </View>
-                )}
-              </View>
-            )}
-            {hasActiveFilters && !showFilters && (
-              <View style={styles.filterButtonBadge}>
-                <Text style={styles.filterButtonBadgeText}>
-                  {[searchQuery, selectedCategory, selectedBranch].filter(Boolean).length}
+        {/* Primera línea: Menú, Logo y Carrito */}
+        <View style={styles.headerTopRow}>
+          {/* Menú hamburguesa */}
+          <TouchableOpacity 
+            onPress={() => setShowMenu(!showMenu)}
+            style={styles.menuButton}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <IconSymbol 
+              name={showMenu ? "xmark" : "line.3.horizontal"} 
+              size={24} 
+              color="#fff" 
+            />
+          </TouchableOpacity>
+          
+          {/* Logo/Nombre de empresa */}
+          <View style={styles.logoContainer}>
+            <Text style={styles.logoText}>{APP_NAME}</Text>
+          </View>
+          
+          {/* Icono de carrito */}
+          <TouchableOpacity 
+            style={styles.cartButton}
+            onPress={() => router.push('/(tabs)/cart')}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <IconSymbol name="bag.fill" size={24} color="#fff" />
+            {cartItemsCount > 0 && (
+              <View style={styles.cartBadge}>
+                <Text style={styles.cartBadgeText}>
+                  {cartItemsCount > 99 ? '99+' : cartItemsCount}
                 </Text>
               </View>
             )}
+          </TouchableOpacity>
+        </View>
+        
+        {/* Segunda línea: Barra de búsqueda */}
+        <View style={styles.headerBottomRow}>
+          <View style={styles.searchBarHeader}>
+            {/* Botón para mostrar/ocultar categorías */}
+            <TouchableOpacity 
+              onPress={() => {
+                if (showCategories) {
+                  // Al cerrar, limpiar categoría seleccionada
+                  setSelectedCategory(null);
+                }
+                setShowCategories(!showCategories);
+              }}
+              style={[
+                styles.categoriesToggleButton,
+                showCategories && styles.categoriesToggleButtonActive
+              ]}
+              hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
+            >
+              <IconSymbol 
+                name={showCategories ? "xmark" : "square.grid.2x2"} 
+                size={20} 
+                color={showCategories ? "#fff" : "#666"} 
+              />
+            </TouchableOpacity>
+            
+            <IconSymbol name="magnifyingglass" size={18} color="#666" />
+            <TextInput
+              style={styles.searchInputHeader}
+              placeholder="Buscar productos..."
+              placeholderTextColor="#999"
+              value={searchQuery}
+              onChangeText={(text) => {
+                setSearchQuery(text);
+                // Al buscar, limpiar categoría seleccionada y cerrar carrusel
+                if (text.length > 0) {
+                  setSelectedCategory(null);
+                  setShowCategories(false);
+                }
+              }}
+              autoCapitalize="none"
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <IconSymbol name="xmark.circle.fill" size={18} color="#999" />
+              </TouchableOpacity>
+            )}
           </View>
-        </TouchableOpacity>
+        </View>
       </View>
 
-      {/* Carrusel de Categorías - Solo se muestra si no hay búsqueda activa */}
-      {!searchQuery && categories.length > 0 && (
+      {/* Carrusel de Categorías - Solo se muestra si no hay búsqueda activa y showCategories es true */}
+      {!searchQuery && categories.length > 0 && showCategories && (
         <View style={styles.categoriesSection}>
           <ScrollView 
             horizontal 
@@ -373,7 +391,7 @@ export default function StoreScreen() {
                 <Text style={[
                   styles.categoryCardName,
                   selectedCategory === cat.id && styles.categoryCardNameActive
-                ]} numberOfLines={1}>
+                ]} numberOfLines={2}>
                   {cat.name}
                 </Text>
               </TouchableOpacity>
@@ -567,9 +585,26 @@ function ProductCard({ product }: { product: Product }) {
 
   const hasPresentations = product.presentations && product.presentations.length > 0;
 
+  const router = useRouter();
+
   return (
     <View style={styles.productCard}>
-      <TouchableOpacity activeOpacity={0.8}>
+      <TouchableOpacity 
+        activeOpacity={0.8}
+        onPress={() => {
+          const productId = product.id.toString();
+          console.log('🔍 Navegando a producto ID:', productId, 'Nombre:', product.name);
+          // Usar replace para evitar acumular rutas en el stack y forzar actualización
+          router.push({
+            pathname: '/(tabs)/products/[id]',
+            params: { 
+              id: productId,
+              // Agregar timestamp para forzar actualización si es necesario
+              _t: Date.now().toString(),
+            },
+          } as any);
+        }}
+      >
         <View style={styles.productImageContainer}>
           {product.icon ? (
             <Text style={styles.productIcon}>{product.icon}</Text>
@@ -616,7 +651,7 @@ function ProductCard({ product }: { product: Product }) {
         </View>
       </TouchableOpacity>
 
-      {/* Sección de Presentaciones */}
+      {/* Sección de Presentaciones - Sin botón de agregar, solo para ver */}
       {hasPresentations && (
         <View style={styles.presentationsSection}>
           <TouchableOpacity
@@ -631,7 +666,7 @@ function ProductCard({ product }: { product: Product }) {
                 color="#0984e3" 
               />
               <Text style={styles.presentationsHeaderText}>
-                {product.presentations.length} {product.presentations.length === 1 ? 'Presentación' : 'Presentaciones'}
+                {product.presentations?.length || 0} {(product.presentations?.length || 0) === 1 ? 'Presentación' : 'Presentaciones'}
               </Text>
             </View>
             <IconSymbol 
@@ -641,7 +676,7 @@ function ProductCard({ product }: { product: Product }) {
             />
           </TouchableOpacity>
 
-          {showPresentations && (
+          {showPresentations && product.presentations && (
             <View style={styles.presentationsList}>
               {product.presentations.map((presentation, index) => {
                 const totalPrice = presentation.quantity * presentation.unitPrice;
@@ -719,167 +754,97 @@ const styles = StyleSheet.create({
     color: '#7f8c8d',
   },
   header: {
-    backgroundColor: '#fff',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
+    backgroundColor: '#232f3e',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  headerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: 44,
   },
   menuButton: {
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: '#e8f4f8',
-    minWidth: 48,
-    minHeight: 48,
+    padding: 8,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#0984e3',
-    shadowColor: '#0984e3',
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 4,
+    minWidth: 40,
+    minHeight: 40,
   },
-  headerTextContainer: {
+  logoContainer: {
     flex: 1,
-  },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#2d3436',
-    marginBottom: 4,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: '#636e72',
-  },
-  searchContainer: {
-    flexDirection: 'row',
-    padding: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
-    gap: 12,
-  },
-  searchBar: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f1f3f5',
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    gap: 12,
-    height: 50,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 16,
-    color: '#2d3436',
-  },
-  filterButton: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
-    backgroundColor: '#f8f9fa',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#e9ecef',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  filterButtonActive: {
-    backgroundColor: '#0984e3',
-    borderColor: '#0984e3',
-    shadowColor: '#0984e3',
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  filterButtonContent: {
-    position: 'relative',
-    width: '100%',
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  filterIconContainer: {
-    position: 'relative',
-    width: 24,
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterIconLines: {
-    width: 20,
-    height: 16,
-    justifyContent: 'space-between',
     alignItems: 'flex-start',
+    paddingLeft: 8,
   },
-  filterIconLine: {
-    width: 20,
-    height: 2.5,
-    borderRadius: 1.25,
-    backgroundColor: '#636e72',
+  logoText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#fff',
+    letterSpacing: 0.5,
   },
-  filterIconLineMiddle: {
-    width: 14,
-    alignSelf: 'flex-end',
+  headerBottomRow: {
+    width: '100%',
   },
-  filterIconLineActive: {
-    backgroundColor: '#0984e3',
+  searchBarHeader: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
+    minHeight: 44,
   },
-  filterIconCircle: {
-    position: 'absolute',
-    right: -4,
-    top: -4,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#e74c3c',
-    borderWidth: 2,
-    borderColor: '#fff',
+  categoriesToggleButton: {
+    padding: 8,
     justifyContent: 'center',
     alignItems: 'center',
+    borderRadius: 6,
+    backgroundColor: '#f5f5f5',
+    minWidth: 36,
+    minHeight: 36,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
   },
-  filterIconCircleInner: {
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#fff',
+  categoriesToggleButtonActive: {
+    backgroundColor: '#232f3e',
+    borderColor: '#232f3e',
   },
-  filterButtonBadge: {
+  searchInputHeader: {
+    flex: 1,
+    fontSize: 14,
+    color: '#2d3436',
+    padding: 0,
+  },
+  cartButton: {
+    position: 'relative',
+    padding: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 40,
+    minHeight: 40,
+  },
+  cartBadge: {
     position: 'absolute',
-    top: -4,
-    right: -4,
+    top: 4,
+    right: 4,
     minWidth: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: '#e74c3c',
+    backgroundColor: '#ff9900',
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#fff',
     paddingHorizontal: 4,
+    borderWidth: 1,
+    borderColor: '#232f3e',
   },
-  filterButtonBadgeText: {
+  cartBadgeText: {
     color: '#fff',
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: 'bold',
   },
   categoriesSection: {
@@ -893,10 +858,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   categoryCard: {
-    width: 90,
+    width: 100,
+    minHeight: 110,
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
     borderRadius: 16,
     backgroundColor: '#f8f9fa',
     borderWidth: 2,
@@ -907,6 +873,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 2,
     elevation: 1,
+    justifyContent: 'space-between',
   },
   categoryCardActive: {
     backgroundColor: '#e8f4f8',
@@ -917,13 +884,13 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   categoryCardIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: '#fff',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
     borderWidth: 2,
     borderColor: '#e9ecef',
   },
@@ -932,13 +899,16 @@ const styles = StyleSheet.create({
     borderColor: '#0984e3',
   },
   categoryCardEmoji: {
-    fontSize: 28,
+    fontSize: 22,
   },
   categoryCardName: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     color: '#636e72',
     textAlign: 'center',
+    lineHeight: 14,
+    flexShrink: 1,
+    width: '100%',
   },
   categoryCardNameActive: {
     color: '#0984e3',

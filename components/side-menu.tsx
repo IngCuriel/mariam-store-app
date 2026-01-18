@@ -2,10 +2,11 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Animated, Dimensions, PanResponder } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface SideMenuProps {
-  visible: boolean;
-  onClose: () => void;
+  readonly visible: boolean;
+  readonly onClose: () => void;
 }
 
 const { width } = Dimensions.get('window');
@@ -15,8 +16,9 @@ const SWIPE_THRESHOLD = 50; // Píxeles necesarios para cerrar/abrir
 export function SideMenu({ visible, onClose }: SideMenuProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const { isAuthenticated, isAdmin, user, logout, loading: authLoading } = useAuth();
   const slideAnim = React.useRef(new Animated.Value(-MENU_WIDTH)).current;
-  const closeTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
+  const closeTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const panResponder = React.useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => visible,
@@ -63,29 +65,83 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
     }).start();
   }, [visible]);
 
-  const menuItems = [
-    {
-      id: 'tienda',
-      title: 'Tienda',
-      icon: 'bag.fill',
-      route: '/(tabs)/',
-      isActive: pathname === '/(tabs)/' || pathname === '/(tabs)',
-    },
-    {
-      id: 'ventas',
-      title: 'Ventas',
-      icon: 'doc.text.fill',
-      route: '/(tabs)/ventas',
-      isActive: pathname?.includes('/ventas'),
-    },
-    {
-      id: 'estadisticas',
-      title: 'Estadísticas',
-      icon: 'chart.bar.fill',
-      route: '/(tabs)/estadisticas',
-      isActive: pathname?.includes('/estadisticas'),
-    },
-  ];
+  // Calcular items del menú basado en el estado de autenticación
+  const menuItems = React.useMemo(() => {
+    const userItems = [
+      {
+        id: 'tienda',
+        title: 'Tienda',
+        icon: 'bag.fill',
+        route: '/(tabs)/',
+        isActive: pathname === '/(tabs)/' || pathname === '/(tabs)',
+        visible: true,
+      },
+      {
+        id: 'efectivo-express',
+        title: 'Efectivo Express',
+        icon: 'bolt.fill',
+        route: '/(tabs)/efectivo-express',
+        isActive: pathname?.includes('/efectivo-express'),
+        visible: true,
+      },
+      {
+        id: 'mis-pedidos',
+        title: 'Mis Pedidos',
+        icon: 'bag.fill',
+        route: '/(tabs)/mis-pedidos',
+        isActive: pathname?.includes('/mis-pedidos') && !pathname?.includes('/admin'),
+        visible: isAuthenticated,
+      },
+      {
+        id: 'mis-solicitudes',
+        title: 'Mis Solicitudes',
+        icon: 'doc.text.fill',
+        route: '/(tabs)/mis-solicitudes',
+        isActive: pathname?.includes('/mis-solicitudes') && !pathname?.includes('/admin'),
+        visible: isAuthenticated,
+      },
+    ];
+
+    const adminItems = [
+      {
+        id: 'ventas',
+        title: 'Ventas',
+        icon: 'doc.text.fill',
+        route: '/(tabs)/sales',
+        isActive: pathname?.includes('/sales') && !pathname?.includes('/stats') && !pathname?.includes('/admin'),
+        visible: isAdmin,
+      },
+      {
+        id: 'estadisticas',
+        title: 'Estadísticas',
+        icon: 'chart.bar.fill',
+        route: '/(tabs)/sales/stats',
+        isActive: pathname?.includes('/stats') && !pathname?.includes('/admin'),
+        visible: isAdmin,
+      },
+      {
+        id: 'admin-pedidos',
+        title: 'Todos los Pedidos',
+        icon: 'shippingbox.fill',
+        route: '/(tabs)/admin/pedidos',
+        isActive: pathname?.includes('/admin/pedidos'),
+        visible: isAdmin,
+      },
+      {
+        id: 'admin-solicitudes',
+        title: 'Todas las Solicitudes',
+        icon: 'bolt.circle.fill',
+        route: '/(tabs)/admin/solicitudes',
+        isActive: pathname?.includes('/admin/solicitudes'),
+        visible: isAdmin,
+      },
+    ];
+    
+    return {
+      userItems: userItems.filter(item => item.visible),
+      adminItems: adminItems.filter(item => item.visible),
+    };
+  }, [isAuthenticated, isAdmin, pathname]);
 
   const handleNavigate = (route: string) => {
     router.push(route as any);
@@ -127,13 +183,30 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
         {...panResponder.panHandlers}
       >
         <View style={styles.menuHeader}>
-          <View style={styles.menuHeaderContent}>
-            <View style={styles.logoContainer}>
-              <IconSymbol name="bag.fill" size={32} color="#0984e3" />
+          {isAuthenticated && user ? (
+            <View style={styles.userHeaderContent}>
+              <View style={styles.userAvatar}>
+                <IconSymbol name="person.fill" size={24} color="#0984e3" />
+              </View>
+              <View style={styles.userInfo}>
+                <Text style={styles.userName}>{user.name}</Text>
+                <Text style={styles.userEmail}>{user.email}</Text>
+                <View style={styles.userRoleBadge}>
+                  <Text style={styles.userRoleText}>
+                    {user.role === 'ADMIN' ? '👑 Administrador' : '👤 Cliente'}
+                  </Text>
+                </View>
+              </View>
             </View>
-            <Text style={styles.menuTitle}>Mariam Store</Text>
-            <Text style={styles.menuSubtitle}>Sistema de Gestión</Text>
-          </View>
+          ) : (
+            <View style={styles.menuHeaderContent}>
+              <View style={styles.logoContainer}>
+                <IconSymbol name="bag.fill" size={32} color="#0984e3" />
+              </View>
+              <Text style={styles.menuTitle}>Mariam Store</Text>
+              <Text style={styles.menuSubtitle}>Sistema de Gestión</Text>
+            </View>
+          )}
           <TouchableOpacity 
             onPress={onClose} 
             style={styles.closeButton}
@@ -144,36 +217,109 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
         </View>
 
         <View style={styles.menuItems}>
-          {menuItems.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              style={[
-                styles.menuItem,
-                item.isActive && styles.menuItemActive,
-              ]}
-              onPress={() => handleNavigate(item.route)}
-            >
-              <View style={styles.menuItemContent}>
-                <IconSymbol
-                  name={item.icon as any}
-                  size={24}
-                  color={item.isActive ? '#0984e3' : '#666'}
-                />
-                <Text
-                  style={[
-                    styles.menuItemText,
-                    item.isActive && styles.menuItemTextActive,
-                  ]}
-                >
-                  {item.title}
-                </Text>
-              </View>
-              {item.isActive && <View style={styles.activeIndicator} />}
-            </TouchableOpacity>
-          ))}
+          {!authLoading && (
+            <>
+              {/* Sección de Usuario */}
+              {menuItems.userItems.length > 0 && (
+                <View style={styles.menuSection}>
+                  <Text style={styles.sectionLabel}>Usuario</Text>
+                  {menuItems.userItems.map((item) => (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[
+                        styles.menuItem,
+                        item.isActive && styles.menuItemActive,
+                      ]}
+                      onPress={() => handleNavigate(item.route)}
+                    >
+                      <View style={styles.menuItemContent}>
+                        <IconSymbol
+                          name={item.icon as any}
+                          size={24}
+                          color={item.isActive ? '#0984e3' : '#666'}
+                        />
+                        <Text
+                          style={[
+                            styles.menuItemText,
+                            item.isActive && styles.menuItemTextActive,
+                          ]}
+                        >
+                          {item.title}
+                        </Text>
+                      </View>
+                      {item.isActive && <View style={styles.activeIndicator} />}
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+
+              {/* Sección de Administrador */}
+              {isAdmin && menuItems.adminItems.length > 0 && (
+                <View style={styles.menuSection}>
+                  <Text style={styles.sectionLabel}>Administración</Text>
+                  {menuItems.adminItems.map((item) => (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[
+                        styles.menuItem,
+                        item.isActive && styles.menuItemActive,
+                      ]}
+                      onPress={() => handleNavigate(item.route)}
+                    >
+                      <View style={styles.menuItemContent}>
+                        <IconSymbol
+                          name={item.icon as any}
+                          size={24}
+                          color={item.isActive ? '#0984e3' : '#666'}
+                        />
+                        <Text
+                          style={[
+                            styles.menuItemText,
+                            item.isActive && styles.menuItemTextActive,
+                          ]}
+                        >
+                          {item.title}
+                        </Text>
+                      </View>
+                      {item.isActive && <View style={styles.activeIndicator} />}
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+            </>
+          )}
+          {authLoading && (
+            <View style={styles.loadingContainer}>
+              <Text style={styles.loadingText}>Cargando...</Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.menuFooter}>
+          {isAuthenticated ? (
+            <TouchableOpacity
+              style={styles.logoutButton}
+              onPress={async () => {
+                await logout();
+                onClose();
+                router.replace('/(tabs)/' as any);
+              }}
+            >
+              <IconSymbol name="arrow.right.square.fill" size={20} color="#e74c3c" />
+              <Text style={styles.logoutText}>Cerrar Sesión</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.loginButton}
+              onPress={() => {
+                onClose();
+                router.push('/(auth)/login');
+              }}
+            >
+              <IconSymbol name="person.fill" size={20} color="#0984e3" />
+              <Text style={styles.loginText}>Iniciar Sesión</Text>
+            </TouchableOpacity>
+          )}
           <Text style={styles.menuFooterText}>Versión 1.0.0</Text>
         </View>
       </Animated.View>
@@ -220,6 +366,7 @@ const styles = StyleSheet.create({
   },
   menuHeaderContent: {
     flex: 1,
+    alignItems: 'center',
   },
   logoContainer: {
     width: 56,
@@ -239,6 +386,46 @@ const styles = StyleSheet.create({
   menuSubtitle: {
     fontSize: 14,
     color: '#636e72',
+  },
+  userHeaderContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 12,
+  },
+  userAvatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#e8f4f8',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  userInfo: {
+    flex: 1,
+  },
+  userName: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#2d3436',
+    marginBottom: 4,
+  },
+  userEmail: {
+    fontSize: 13,
+    color: '#636e72',
+    marginBottom: 6,
+  },
+  userRoleBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#0984e3',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  userRoleText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#fff',
   },
   closeButton: {
     padding: 8,
@@ -290,10 +477,56 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#e9ecef',
   },
+  footerInfo: {
+    alignItems: 'center',
+  },
+  footerText: {
+    fontSize: 12,
+    color: '#95a5a6',
+    textAlign: 'center',
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 8,
+    backgroundColor: '#fee',
+    marginBottom: 12,
+  },
+  logoutText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#e74c3c',
+  },
+  loginButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 8,
+    backgroundColor: '#e8f4f8',
+    marginBottom: 12,
+  },
+  loginText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0984e3',
+  },
   menuFooterText: {
     fontSize: 12,
     color: '#95a5a6',
     textAlign: 'center',
+  },
+  loadingContainer: {
+    padding: 20,
+    alignItems: 'center',
+  },
+  loadingText: {
+    fontSize: 14,
+    color: '#636e72',
   },
 });
 

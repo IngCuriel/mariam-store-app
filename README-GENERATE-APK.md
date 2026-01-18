@@ -11,3 +11,6 @@ sing in -> email eleazar.isc@gmail.com
 eas build -p android --profile production
 ```
  
+``` version sdk 11-12-2025
+https://expo.dev/artifacts/eas/x88tHX1f9zqcXkASst9Jde.apk
+```
