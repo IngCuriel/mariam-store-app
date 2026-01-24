@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -13,20 +14,24 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { getCashExpressRequestById, CashExpressRequest } from '@/services/cashExpressApi';
+import { getCashExpressRequestById, uploadDepositReceipt, confirmDepositReceipt, CashExpressRequest } from '@/services/cashExpressApi';
+import { uploadImageToCloudinary } from '@/services/cloudinaryApi';
 
 const STATUS_COLORS: Record<string, string> = {
   PENDIENTE: '#f39c12',
+  EN_ESPERA_CONFIRMACION: '#3498db',
   REBOTADO: '#e74c3c',
-  DEPOSITO_VALIDADO: '#3498db',
-  ENTREGADO: '#2ecc71',
-  CANCELADO: '#e74c3c',
+  DEPOSITO_VALIDADO: '#2ecc71',
+  ENTREGADO: '#27ae60',
+  CANCELADO: '#95a5a6',
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  PENDIENTE: 'Pendiente',
-  REBOTADO: 'Rebotada',
+  PENDIENTE: 'Pendiente de Depósito',
+  EN_ESPERA_CONFIRMACION: 'En Espera de Confirmación',
+  REBOTADO: 'Rechazado',
   DEPOSITO_VALIDADO: 'Depósito Validado',
   ENTREGADO: 'Entregado',
   CANCELADO: 'Cancelado',
@@ -34,6 +39,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 const STATUS_ICONS: Record<string, string> = {
   PENDIENTE: 'clock.fill',
+  EN_ESPERA_CONFIRMACION: 'hourglass',
   REBOTADO: 'xmark.circle.fill',
   DEPOSITO_VALIDADO: 'checkmark.circle.fill',
   ENTREGADO: 'checkmark.seal.fill',
@@ -62,7 +68,7 @@ export default function CashExpressDetailScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
 
-  const loadRequest = async () => {
+  const loadRequest = useCallback(async () => {
     if (!id) return;
     
     try {
@@ -78,11 +84,20 @@ export default function CashExpressDetailScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [id]);
 
+  // Cargar cuando cambia el id
   useEffect(() => {
     loadRequest();
-  }, [id]);
+  }, [loadRequest]);
+
+  // Recargar cada vez que la pantalla recibe foco (cuando se navega a ella)
+  useFocusEffect(
+    useCallback(() => {
+      // Recargar los datos cada vez que se enfoca la pantalla
+      loadRequest();
+    }, [loadRequest])
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -90,6 +105,49 @@ export default function CashExpressDetailScreen() {
   };
 
   const handlePickImage = async () => {
+    try {
+      // Si ya hay un comprobante y el estado permite reemplazar
+      if (request?.depositReceipt && (request.status === 'PENDIENTE' || request.status === 'REBOTADO')) {
+        Alert.alert(
+          'Comprobante ya subido',
+          'Ya tienes un comprobante subido. ¿Qué deseas hacer?',
+          [
+            {
+              text: 'Reemplazar',
+              style: 'destructive',
+              onPress: () => handleReplaceReceipt(),
+            },
+            {
+              text: 'Enviar Comprobante',
+              onPress: () => handleConfirmReceipt(),
+            },
+            {
+              text: 'Cancelar',
+              style: 'cancel',
+            },
+          ]
+        );
+        return;
+      }
+      
+      // Si está en espera de confirmación, NO permitir reemplazar
+      if (request?.depositReceipt && request.status === 'EN_ESPERA_CONFIRMACION') {
+        Alert.alert(
+          'Comprobante en Revisión',
+          'Tu comprobante está siendo revisado por nuestro equipo. No puedes modificarlo hasta que sea validado o rechazado. Por favor, espera la respuesta del administrador.',
+          [{ text: 'Entendido' }]
+        );
+        return;
+      }
+
+      // Si no hay comprobante, proceder normalmente
+      await handleReplaceReceipt();
+    } catch (error: any) {
+      console.error('Error en handlePickImage:', error);
+    }
+  };
+
+  const handleReplaceReceipt = async () => {
     try {
       // Solicitar permisos
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -102,47 +160,94 @@ export default function CashExpressDetailScreen() {
       }
 
       // Abrir selector de imagen
+      // Permite subir la imagen completa sin recortes (importante para comprobantes largos)
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [4, 3],
-        quality: 0.8,
+        allowsEditing: false, // No permitir edición para mantener la imagen completa
+        quality: 0.8, // Calidad ligeramente mejor para comprobantes
+        base64: false,
       });
 
-      if (!result.canceled && result.assets[0]) {
-        const asset = result.assets[0];
+      if (result.canceled) {
+        return;
+      }
+
+      if (!result.assets || !result.assets[0] || !result.assets[0].uri) {
+        Alert.alert('Error', 'No se pudo obtener la imagen seleccionada.');
+        return;
+      }
+
+      const asset = result.assets[0];
+      
+      try {
+        setUploadingReceipt(true);
         
-        // Convertir imagen a base64
-        const response = await fetch(asset.uri);
-        const blob = await response.blob();
-        const reader = new FileReader();
+        // Subir imagen directamente a Cloudinary
+        const imageUrl = await uploadImageToCloudinary(asset.uri);
         
-        reader.onloadend = async () => {
-          const base64data = reader.result as string;
-          
-          try {
-            setUploadingReceipt(true);
-            const updatedRequest = await uploadDepositReceipt(id!, base64data);
-            setRequest(updatedRequest);
-            Alert.alert(
-              '✅ Comprobante subido',
-              'Tu comprobante ha sido enviado. Estaremos validando tu depósito pronto.'
-            );
-          } catch (error: any) {
-            Alert.alert(
-              'Error',
-              error.response?.data?.error || 'No se pudo subir el comprobante. Intenta nuevamente.'
-            );
-          } finally {
-            setUploadingReceipt(false);
-          }
-        };
-        
-        reader.readAsDataURL(blob);
+        // Guardar URL de Cloudinary en la base de datos (solo guarda, no cambia estado)
+        const updatedRequest = await uploadDepositReceipt(id!, imageUrl);
+        setRequest(updatedRequest);
+        Alert.alert(
+          '✅ Comprobante subido',
+          'Tu comprobante ha sido subido. Ahora puedes revisarlo y presionar "Enviar Comprobante" para enviarlo a revisión.'
+        );
+      } catch (error: any) {
+        console.error('Error subiendo comprobante:', error);
+        Alert.alert(
+          'Error',
+          error.message || 'No se pudo subir el comprobante. Intenta nuevamente.'
+        );
+      } finally {
+        setUploadingReceipt(false);
       }
     } catch (error: any) {
-      Alert.alert('Error', 'No se pudo seleccionar la imagen. Intenta nuevamente.');
+      console.error('Error seleccionando imagen:', error);
+      Alert.alert('Error', error.message || 'No se pudo seleccionar la imagen. Intenta nuevamente.');
     }
+  };
+
+  const handleConfirmReceipt = async () => {
+    if (!request?.depositReceipt) {
+      Alert.alert('Error', 'No hay comprobante para enviar. Por favor, sube un comprobante primero.');
+      return;
+    }
+
+    // Confirmar antes de enviar
+    Alert.alert(
+      'Enviar Comprobante',
+      '¿Estás seguro de que deseas enviar este comprobante a revisión? Una vez enviado, no podrás modificarlo hasta que sea revisado.',
+      [
+        {
+          text: 'Cancelar',
+          style: 'cancel',
+        },
+        {
+          text: 'Enviar',
+          onPress: async () => {
+            try {
+              setUploadingReceipt(true);
+              
+              // Confirmar el comprobante (cambia el estado a EN_ESPERA_CONFIRMACION)
+              const updatedRequest = await confirmDepositReceipt(id!);
+              setRequest(updatedRequest);
+              Alert.alert(
+                '✅ Comprobante enviado',
+                'Tu comprobante ha sido enviado a revisión. Te notificaremos cuando sea validado.'
+              );
+            } catch (error: any) {
+              console.error('Error enviando comprobante:', error);
+              Alert.alert(
+                'Error',
+                error.response?.data?.error || error.message || 'No se pudo enviar el comprobante. Intenta nuevamente.'
+              );
+            } finally {
+              setUploadingReceipt(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const formatDate = (dateString: string) => {
@@ -156,7 +261,7 @@ export default function CashExpressDetailScreen() {
         hour: '2-digit',
         minute: '2-digit',
       });
-    } catch (e) {
+    } catch {
       return dateString;
     }
   };
@@ -269,6 +374,15 @@ export default function CashExpressDetailScreen() {
               <Text style={styles.infoValue}>{formatDate(request.createdAt)}</Text>
             </View>
           </View>
+          {request.receiptSentAt && (
+            <View style={styles.infoRow}>
+              <IconSymbol name="paperplane.fill" size={20} color="#3498db" />
+              <View style={styles.infoContent}>
+                <Text style={styles.infoLabel}>Comprobante enviado</Text>
+                <Text style={styles.infoValue}>{formatDate(request.receiptSentAt)}</Text>
+              </View>
+            </View>
+          )}
           {request.depositValidatedAt && (
             <View style={styles.infoRow}>
               <IconSymbol name="checkmark.circle.fill" size={20} color="#2ecc71" />
@@ -287,16 +401,41 @@ export default function CashExpressDetailScreen() {
               </View>
             </View>
           )}
-          {request.availableFrom && (
-            <View style={styles.infoRow}>
-              <IconSymbol name="clock.fill" size={20} color="#3498db" />
-              <View style={styles.infoContent}>
-                <Text style={styles.infoLabel}>Disponible desde</Text>
-                <Text style={styles.infoValue}>{formatDate(request.availableFrom)}</Text>
+        </View>
+
+        {/* Fecha de Disponibilidad - Sección Destacada */}
+        {request.status === 'DEPOSITO_VALIDADO' && request.availableFrom && (
+          <View style={styles.availableCard}>
+            <View style={styles.availableCardHeader}>
+              <View style={styles.availableIconContainer}>
+                <IconSymbol name="checkmark.circle.fill" size={32} color="#fff" />
+              </View>
+              <View style={styles.availableCardContent}>
+                <Text style={styles.availableCardTitle}>✅ Depósito Validado</Text>
+                <Text style={styles.availableCardSubtitle}>
+                  Tu dinero está listo para recoger
+                </Text>
               </View>
             </View>
-          )}
-        </View>
+            <View style={styles.availableDateContainer}>
+              <View style={styles.availableDateRow}>
+                <IconSymbol name="calendar" size={24} color="#2ecc71" />
+                <View style={styles.availableDateContent}>
+                  <Text style={styles.availableDateLabel}>Disponible desde:</Text>
+                  <Text style={styles.availableDateValue}>
+                    {formatDate(request.availableFrom)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+            <View style={styles.availableMessageContainer}>
+              <IconSymbol name="info.circle.fill" size={18} color="#f39c12" />
+              <Text style={styles.availableMessage}>
+                Informa a {request.recipientName} que puede pasar a recoger el dinero en la fecha y hora indicada.
+              </Text>
+            </View>
+          </View>
+        )}
 
         {/* Motivo de Rechazo */}
         {request.status === 'REBOTADO' && request.rejectionReason && (
@@ -347,27 +486,50 @@ export default function CashExpressDetailScreen() {
               <IconSymbol name="checkmark.circle.fill" size={20} color="#2ecc71" />
               <Text style={styles.receiptTitle}>Comprobante Subido</Text>
             </View>
-            <Image
-              source={{ uri: request.depositReceipt }}
-              style={styles.receiptImage}
-              resizeMode="contain"
-            />
+            <View style={styles.receiptImageContainer}>
+              <Image
+                source={{ uri: request.depositReceipt }}
+                style={styles.receiptImage}
+                resizeMode="contain"
+              />
+            </View>
+            {/* Botones de acción: Reemplazar y Enviar Comprobante */}
+            {/* Solo mostrar botones cuando el estado permite modificar el comprobante */}
             {(request.status === 'PENDIENTE' || request.status === 'REBOTADO') && (
-              <TouchableOpacity
-                style={styles.replaceReceiptButton}
-                onPress={handlePickImage}
-                disabled={uploadingReceipt}
-              >
-                {uploadingReceipt ? (
-                  <ActivityIndicator color="#0984e3" />
-                ) : (
-                  <>
-                    <IconSymbol name="photo" size={18} color="#0984e3" />
-                    <Text style={styles.replaceReceiptText}>Reemplazar Comprobante</Text>
-                  </>
-                )}
-              </TouchableOpacity>
+              <View style={styles.receiptActions}>
+                <TouchableOpacity
+                  style={styles.replaceReceiptButton}
+                  onPress={handlePickImage}
+                  disabled={uploadingReceipt}
+                >
+                  {uploadingReceipt ? (
+                    <ActivityIndicator color="#0984e3" />
+                  ) : (
+                    <>
+                      <IconSymbol name="photo" size={18} color="#0984e3" />
+                      <Text style={styles.replaceReceiptText}>Reemplazar</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.confirmReceiptButton}
+                  onPress={handleConfirmReceipt}
+                  disabled={uploadingReceipt}
+                >
+                  {uploadingReceipt ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <>
+                      <IconSymbol name="paperplane.fill" size={18} color="#fff" />
+                      <Text style={styles.confirmReceiptText}>Enviar Comprobante</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
             )}
+            
+            {/* Si está en espera de confirmación, NO permitir reemplazar */}
+            {/* El comprobante está siendo revisado por el admin */}
           </View>
         ) : (request.status === 'PENDIENTE' || request.status === 'REBOTADO') && (
           <TouchableOpacity
@@ -384,6 +546,32 @@ export default function CashExpressDetailScreen() {
               </>
             )}
           </TouchableOpacity>
+        )}
+
+        {/* Mensaje de estado */}
+        {request.status === 'EN_ESPERA_CONFIRMACION' && (
+          <View style={styles.statusMessageCard}>
+            <IconSymbol name="hourglass" size={24} color="#3498db" />
+            <View style={styles.statusMessageContent}>
+              <Text style={styles.statusMessageTitle}>En Revisión</Text>
+              <Text style={styles.statusMessageText}>
+                Tu comprobante está siendo revisado por nuestro equipo. Te notificaremos cuando sea validado.
+              </Text>
+            </View>
+          </View>
+        )}
+
+        {request.status === 'REBOTADO' && request.rejectionReason && (
+          <View style={styles.rejectionCard}>
+            <View style={styles.rejectionHeader}>
+              <IconSymbol name="xmark.circle.fill" size={24} color="#e74c3c" />
+              <Text style={styles.rejectionTitle}>Solicitud Rechazada</Text>
+            </View>
+            <Text style={styles.rejectionText}>{request.rejectionReason}</Text>
+            <Text style={styles.rejectionSubtext}>
+              Por favor, sube un nuevo comprobante o corrige el problema indicado.
+            </Text>
+          </View>
         )}
 
         {/* Datos del Remitente */}
@@ -458,18 +646,17 @@ export default function CashExpressDetailScreen() {
         </View>
 
         {/* Información adicional */}
-        <View style={styles.infoCard}>
+        {/*<View style={styles.infoCard}>
           <IconSymbol name="info.circle.fill" size={20} color="#0984e3" />
           <Text style={styles.infoCardText}>
             {request.status === 'PENDIENTE' && 'Tu solicitud está pendiente. Realiza el depósito del total indicado y sube el comprobante. Una vez validado, el dinero será entregado al destinatario.'}
             {request.status === 'REBOTADO' && 'Tu solicitud fue rebotada. Revisa el motivo y corrige los datos necesarios.'}
-            {request.status === 'DEPOSITO_VALIDADO' && request.availableFrom 
-              ? `Tu depósito ha sido validado. El dinero estará disponible desde ${formatDate(request.availableFrom)}.`
-              : 'Tu depósito ha sido validado. El dinero será entregado al destinatario pronto.'}
+            {request.status === 'EN_ESPERA_CONFIRMACION' && 'Tu depósito está siendo revisado por nuestro equipo. Te notificaremos cuando sea validado.'}
+            {request.status === 'DEPOSITO_VALIDADO' && request.availableFrom && `Tu depósito ha sido validado. El dinero estará disponible desde ${formatDate(request.availableFrom)}.`}
             {request.status === 'ENTREGADO' && 'El dinero ha sido entregado exitosamente al destinatario. ¡Gracias por usar Efectivo Express!'}
             {request.status === 'CANCELADO' && 'Esta solicitud ha sido cancelada. Si tienes dudas, contacta a la tienda.'}
           </Text>
-        </View>
+        </View>*/}
 
         {/* Instrucciones de depósito */}
         {(request.status === 'PENDIENTE' || request.status === 'REBOTADO') && (
@@ -817,13 +1004,29 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#2d3436',
   },
+  receiptImageContainer: {
+    width: '100%',
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    marginBottom: 12,
+    padding: 8,
+  },
   receiptImage: {
     width: '100%',
-    height: 300,
-    borderRadius: 8,
-    marginBottom: 12,
+    minHeight: 200,
+    maxHeight: 800, // Altura máxima mayor para comprobantes largos
+    resizeMode: 'contain', // Asegura que la imagen completa se muestre
+  },
+  receiptActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 8,
   },
   replaceReceiptButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -839,6 +1042,45 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#0984e3',
   },
+  confirmReceiptButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 12,
+    backgroundColor: '#2ecc71',
+    borderRadius: 8,
+  },
+  confirmReceiptText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  statusMessageCard: {
+    flexDirection: 'row',
+    backgroundColor: '#e3f2fd',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    gap: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: '#3498db',
+  },
+  statusMessageContent: {
+    flex: 1,
+  },
+  statusMessageTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#2d3436',
+    marginBottom: 4,
+  },
+  statusMessageText: {
+    fontSize: 14,
+    color: '#636e72',
+    lineHeight: 20,
+  },
   uploadReceiptButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -853,6 +1095,87 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: '#fff',
+  },
+  availableCard: {
+    backgroundColor: '#e8f5e9',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 16,
+    borderWidth: 2,
+    borderColor: '#2ecc71',
+    shadowColor: '#2ecc71',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  availableCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 12,
+  },
+  availableIconContainer: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#2ecc71',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  availableCardContent: {
+    flex: 1,
+  },
+  availableCardTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#27ae60',
+    marginBottom: 4,
+  },
+  availableCardSubtitle: {
+    fontSize: 14,
+    color: '#636e72',
+  },
+  availableDateContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+  },
+  availableDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  availableDateContent: {
+    flex: 1,
+  },
+  availableDateLabel: {
+    fontSize: 12,
+    color: '#636e72',
+    marginBottom: 4,
+    fontWeight: '600',
+  },
+  availableDateValue: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#2ecc71',
+  },
+  availableMessageContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#fff3cd',
+    borderRadius: 8,
+    padding: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: '#f39c12',
+  },
+  availableMessage: {
+    flex: 1,
+    fontSize: 14,
+    color: '#856404',
+    lineHeight: 20,
   },
 });
 

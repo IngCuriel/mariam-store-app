@@ -20,13 +20,17 @@ import { getCashExpressRequests, CashExpressRequest } from '@/services/cashExpre
 
 const STATUS_COLORS: Record<string, string> = {
   PENDIENTE: '#f39c12',
-  DEPOSITO_VALIDADO: '#3498db',
-  ENTREGADO: '#2ecc71',
-  CANCELADO: '#e74c3c',
+  EN_ESPERA_CONFIRMACION: '#3498db',
+  REBOTADO: '#e74c3c',
+  DEPOSITO_VALIDADO: '#2ecc71',
+  ENTREGADO: '#27ae60',
+  CANCELADO: '#95a5a6',
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  PENDIENTE: 'Pendiente',
+  PENDIENTE: 'Pendiente de Depósito',
+  EN_ESPERA_CONFIRMACION: 'En Espera de Confirmación',
+  REBOTADO: 'Rechazado',
   DEPOSITO_VALIDADO: 'Depósito Validado',
   ENTREGADO: 'Entregado',
   CANCELADO: 'Cancelado',
@@ -34,6 +38,8 @@ const STATUS_LABELS: Record<string, string> = {
 
 const STATUS_ICONS: Record<string, string> = {
   PENDIENTE: 'clock.fill',
+  EN_ESPERA_CONFIRMACION: 'hourglass',
+  REBOTADO: 'xmark.circle.fill',
   DEPOSITO_VALIDADO: 'checkmark.circle.fill',
   ENTREGADO: 'checkmark.seal.fill',
   CANCELADO: 'xmark.circle.fill',
@@ -41,7 +47,9 @@ const STATUS_ICONS: Record<string, string> = {
 
 const STATUS_OPTIONS = [
   { value: '', label: 'Todos' },
-  { value: 'PENDIENTE', label: 'Pendiente' },
+  { value: 'PENDIENTE', label: 'Pendiente de Depósito' },
+  { value: 'EN_ESPERA_CONFIRMACION', label: 'En Espera de Confirmación' },
+  { value: 'REBOTADO', label: 'Rechazado' },
   { value: 'DEPOSITO_VALIDADO', label: 'Depósito Validado' },
   { value: 'ENTREGADO', label: 'Entregado' },
   { value: 'CANCELADO', label: 'Cancelado' },

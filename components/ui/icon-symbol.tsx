@@ -75,6 +75,17 @@ const MAPPING: Record<string, MaterialIconName> = {
   'bolt': 'flash-on',
   'bolt.fill': 'flash-on',
   'bolt.circle.fill': 'flash-on',
+  
+  // Estados y tiempo
+  'hourglass': 'hourglass-empty',
+  
+  // Email y comunicación
+  'envelope.fill': 'email',
+  'envelope': 'email',
+  
+  // Visualización
+  'eye.fill': 'visibility',
+  'eye': 'visibility',
 };
 
 /**

@@ -97,6 +97,19 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="perfil"
+        options={{
+          title: 'Mi Perfil',
+          tabBarIcon: ({ color, focused }) => (
+            <IconSymbol 
+              size={focused ? 26 : 24} 
+              name={focused ? "person.circle.fill" : "person.circle.fill"} 
+              color={color} 
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="admin"
         options={{
           href: null, // Ocultar de la barra de pestañas

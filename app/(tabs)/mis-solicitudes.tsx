@@ -18,13 +18,17 @@ import { getCashExpressRequests, CashExpressRequest } from '@/services/cashExpre
 
 const STATUS_COLORS: Record<string, string> = {
   PENDIENTE: '#f39c12',
-  DEPOSITO_VALIDADO: '#3498db',
-  ENTREGADO: '#2ecc71',
-  CANCELADO: '#e74c3c',
+  EN_ESPERA_CONFIRMACION: '#3498db',
+  REBOTADO: '#e74c3c',
+  DEPOSITO_VALIDADO: '#2ecc71',
+  ENTREGADO: '#27ae60',
+  CANCELADO: '#95a5a6',
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  PENDIENTE: 'Pendiente',
+  PENDIENTE: 'Pendiente de Depósito',
+  EN_ESPERA_CONFIRMACION: 'En Espera de Confirmación',
+  REBOTADO: 'Rechazado',
   DEPOSITO_VALIDADO: 'Depósito Validado',
   ENTREGADO: 'Entregado',
   CANCELADO: 'Cancelado',
@@ -32,6 +36,8 @@ const STATUS_LABELS: Record<string, string> = {
 
 const STATUS_ICONS: Record<string, string> = {
   PENDIENTE: 'clock.fill',
+  EN_ESPERA_CONFIRMACION: 'hourglass',
+  REBOTADO: 'xmark.circle.fill',
   DEPOSITO_VALIDADO: 'checkmark.circle.fill',
   ENTREGADO: 'checkmark.seal.fill',
   CANCELADO: 'xmark.circle.fill',
@@ -180,77 +186,113 @@ export default function MisSolicitudesScreen() {
           contentContainerStyle={styles.listContent}
           refreshing={refreshing}
           onRefresh={onRefresh}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.requestCard}
-              onPress={() => router.push(`/(tabs)/mis-solicitudes/${item.id}`)}
-              activeOpacity={0.7}
-            >
-              <View style={styles.requestHeader}>
-                <View style={styles.requestHeaderLeft}>
-                  <View style={[styles.statusBadge, { backgroundColor: STATUS_COLORS[item.status] + '20' }]}>
+          renderItem={({ item }) => {
+            const isHighlighted = item.status === 'DEPOSITO_VALIDADO' || item.status === 'ENTREGADO';
+            const isValidated = item.status === 'DEPOSITO_VALIDADO';
+            
+            return (
+              <TouchableOpacity
+                style={[
+                  styles.requestCard,
+                  isHighlighted && styles.requestCardHighlighted,
+                  isValidated && styles.requestCardValidated,
+                ]}
+                onPress={() => router.push(`/(tabs)/mis-solicitudes/${item.id}`)}
+                activeOpacity={0.7}
+              >
+                {/* Badge destacado para estados importantes */}
+                {isHighlighted && (
+                  <View style={[
+                    styles.highlightBadge,
+                    isValidated && styles.validatedBadge,
+                    item.status === 'ENTREGADO' && styles.deliveredBadge,
+                  ]}>
                     <IconSymbol
-                      name={STATUS_ICONS[item.status] as any}
-                      size={16}
-                      color={STATUS_COLORS[item.status]}
+                      name={isValidated ? "checkmark.circle.fill" : "checkmark.seal.fill"}
+                      size={18}
+                      color="#fff"
                     />
-                    <Text style={[styles.statusText, { color: STATUS_COLORS[item.status] }]}>
-                      {STATUS_LABELS[item.status]}
+                    <Text style={styles.highlightBadgeText}>
+                      {isValidated ? "¡Listo para Recoger!" : "Entregado"}
                     </Text>
                   </View>
-                  {item.folio && (
-                    <Text style={styles.folio}>Folio: {item.folio}</Text>
-                  )}
-                </View>
-                <View style={styles.amountContainer}>
-                  <Text style={styles.amountLabel}>Monto a enviar</Text>
-                  <Text style={styles.amount}>{formatPrice(item.amount)}</Text>
-                </View>
-              </View>
+                )}
 
-              <View style={styles.requestInfo}>
-                <View style={styles.infoSection}>
+                <View style={styles.requestHeader}>
+                  <View style={styles.requestHeaderLeft}>
+                    {/* Solo mostrar badge de estado normal si NO está destacado */}
+                    {!isHighlighted && (
+                      <View style={[
+                        styles.statusBadge,
+                        { backgroundColor: STATUS_COLORS[item.status] + '20' },
+                      ]}>
+                        <IconSymbol
+                          name={STATUS_ICONS[item.status] as any}
+                          size={16}
+                          color={STATUS_COLORS[item.status]}
+                        />
+                        <Text style={[
+                          styles.statusText,
+                          { color: STATUS_COLORS[item.status] },
+                        ]}>
+                          {STATUS_LABELS[item.status]}
+                        </Text>
+                      </View>
+                    )}
+                    {item.folio && (
+                      <Text style={styles.folio}>Folio: {item.folio}</Text>
+                    )}
+                  </View>
+                  <View style={styles.amountContainer}>
+                    <Text style={styles.amountLabel}>Monto a enviar</Text>
+                    <Text style={styles.amount}>{formatPrice(item.amount)}</Text>
+                  </View>
+                </View>
+
+                {/* Mensaje especial para estado validado */}
+                {isValidated && item.availableFrom && (
+                  <View style={styles.validatedMessage}>
+                    <IconSymbol name="bell.fill" size={18} color="#f39c12" />
+                    <View style={styles.validatedMessageContent}>
+                      <Text style={styles.validatedMessageTitle}>
+                        ⚠️ Informa al destinatario
+                      </Text>
+                      <Text style={styles.validatedMessageText}>
+                        Disponible desde: {formatDate(item.availableFrom)}
+                      </Text>
+                      <Text style={styles.validatedMessageSubtext}>
+                        El destinatario puede pasar a recoger el dinero en la fecha y hora indicada
+                      </Text>
+                    </View>
+                  </View>
+                )}
+
+                <View style={styles.requestInfo}>
+                  <View style={styles.summaryBox}>
+                    <View style={styles.summaryRow}>
+                      <Text style={styles.summaryLabel}>Comisión:</Text>
+                      <Text style={styles.summaryValue}>{formatPrice(item.commission)}</Text>
+                    </View>
+                    <View style={styles.summaryDivider} />
+                    <View style={styles.summaryRow}>
+                      <Text style={styles.summaryTotalLabel}>Total a depositar:</Text>
+                      <Text style={styles.summaryTotalValue}>{formatPrice(item.totalToDeposit)}</Text>
+                    </View>
+                  </View>
+
                   <View style={styles.infoRow}>
-                    <IconSymbol name="person.fill" size={16} color="#636e72" />
-                    <Text style={styles.infoLabel}>Remitente:</Text>
-                    <Text style={styles.infoText}>{item.senderName}</Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <IconSymbol name="person.2.fill" size={16} color="#636e72" />
-                    <Text style={styles.infoLabel}>Destinatario:</Text>
-                    <Text style={styles.infoText}>{item.recipientName}</Text>
-                  </View>
-                  <View style={styles.infoRow}>
-                    <IconSymbol name="heart.fill" size={16} color="#636e72" />
-                    <Text style={styles.infoLabel}>Relación:</Text>
-                    <Text style={styles.infoText}>{item.relationship}</Text>
+                    <IconSymbol name="calendar" size={16} color="#636e72" />
+                    <Text style={styles.infoText}>{formatDate(item.createdAt)}</Text>
                   </View>
                 </View>
 
-                <View style={styles.summaryBox}>
-                  <View style={styles.summaryRow}>
-                    <Text style={styles.summaryLabel}>Comisión:</Text>
-                    <Text style={styles.summaryValue}>{formatPrice(item.commission)}</Text>
-                  </View>
-                  <View style={styles.summaryDivider} />
-                  <View style={styles.summaryRow}>
-                    <Text style={styles.summaryTotalLabel}>Total a depositar:</Text>
-                    <Text style={styles.summaryTotalValue}>{formatPrice(item.totalToDeposit)}</Text>
-                  </View>
+                <View style={styles.viewDetails}>
+                  <Text style={styles.viewDetailsText}>Ver detalles</Text>
+                  <IconSymbol name="chevron.right" size={16} color="#0984e3" />
                 </View>
-
-                <View style={styles.infoRow}>
-                  <IconSymbol name="calendar" size={16} color="#636e72" />
-                  <Text style={styles.infoText}>{formatDate(item.createdAt)}</Text>
-                </View>
-              </View>
-
-              <View style={styles.viewDetails}>
-                <Text style={styles.viewDetailsText}>Ver detalles</Text>
-                <IconSymbol name="chevron.right" size={16} color="#0984e3" />
-              </View>
-            </TouchableOpacity>
-          )}
+              </TouchableOpacity>
+            );
+          }}
         />
       )}
     </SafeAreaView>
@@ -314,6 +356,18 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
+  requestCardHighlighted: {
+    borderWidth: 2,
+    borderColor: '#2ecc71',
+    shadowColor: '#2ecc71',
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  requestCardValidated: {
+    borderColor: '#2ecc71',
+    backgroundColor: '#f0fdf4',
+  },
   requestHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -333,9 +387,70 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 8,
   },
+  statusBadgeHighlighted: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+  },
   statusText: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  statusTextHighlighted: {
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  highlightBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    gap: 6,
+    marginBottom: 12,
+  },
+  validatedBadge: {
+    backgroundColor: '#2ecc71',
+  },
+  deliveredBadge: {
+    backgroundColor: '#27ae60',
+  },
+  highlightBadgeText: {
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#fff',
+  },
+  validatedMessage: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#fff3cd',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 12,
+    gap: 10,
+    borderLeftWidth: 4,
+    borderLeftColor: '#f39c12',
+  },
+  validatedMessageContent: {
+    flex: 1,
+  },
+  validatedMessageTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#856404',
+    marginBottom: 4,
+  },
+  validatedMessageText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#2ecc71',
+    marginBottom: 4,
+  },
+  validatedMessageSubtext: {
+    fontSize: 12,
+    color: '#856404',
+    lineHeight: 16,
   },
   folio: {
     fontSize: 12,
@@ -361,9 +476,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: '#f0f0f0',
-  },
-  infoSection: {
-    gap: 8,
   },
   infoRow: {
     flexDirection: 'row',

@@ -11,12 +11,14 @@ export interface CashExpressRequest {
   recipientName: string;
   recipientPhone: string;
   relationship: string;
-  status: 'PENDIENTE' | 'REBOTADO' | 'DEPOSITO_VALIDADO' | 'ENTREGADO' | 'CANCELADO';
+  status: 'PENDIENTE' | 'EN_ESPERA_CONFIRMACION' | 'REBOTADO' | 'DEPOSITO_VALIDADO' | 'ENTREGADO' | 'CANCELADO';
   rejectionReason: string | null;
   depositReceipt: string | null;
+  receiptSentAt: string | null;
   depositValidatedAt: string | null;
   availableFrom: string | null;
   deliveredAt: string | null;
+  signedReceipt: string | null;
   userId: number;
   createdAt: string;
   updatedAt: string;
@@ -57,10 +59,24 @@ export const getCashExpressRequestById = async (id: string | number): Promise<Ca
   return response.data;
 };
 
-// Subir comprobante de depósito
-export const uploadDepositReceipt = async (id: string | number, depositReceipt: string): Promise<CashExpressRequest> => {
+// Subir comprobante de depósito (solo guarda la imagen, no cambia el estado)
+export const uploadDepositReceipt = async (id: string | number, depositReceiptUrl: string): Promise<CashExpressRequest> => {
   const requestId = typeof id === 'string' ? id : id.toString();
-  const response = await api.patch(`/cash-express/${requestId}/receipt`, { depositReceipt });
+  const response = await api.patch(`/cash-express/${requestId}/receipt`, { depositReceipt: depositReceiptUrl });
+  return response.data.request;
+};
+
+// Confirmar/Enviar comprobante (cambia el estado a EN_ESPERA_CONFIRMACION)
+export const confirmDepositReceipt = async (id: string | number): Promise<CashExpressRequest> => {
+  const requestId = typeof id === 'string' ? id : id.toString();
+  const response = await api.post(`/cash-express/${requestId}/receipt/confirm`);
+  return response.data.request;
+};
+
+// Subir comprobante firmado
+export const uploadSignedReceipt = async (id: string | number, signedReceiptUrl: string): Promise<CashExpressRequest> => {
+  const requestId = typeof id === 'string' ? id : id.toString();
+  const response = await api.patch(`/cash-express/${requestId}/signed-receipt`, { signedReceipt: signedReceiptUrl });
   return response.data.request;
 };
 

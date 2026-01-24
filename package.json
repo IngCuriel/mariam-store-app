@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
+    "@react-native-community/datetimepicker": "^8.6.0",
     "@react-navigation/bottom-tabs": "^7.4.0",
     "@react-navigation/drawer": "^7.7.2",
     "@react-navigation/elements": "^2.6.3",
@@ -21,13 +22,16 @@
     "axios": "^1.13.0",
     "expo": "~54.0.20",
     "expo-constants": "~18.0.10",
+    "expo-file-system": "~19.0.17",
     "expo-font": "~14.0.9",
     "expo-haptics": "~15.0.7",
     "expo-image": "~3.0.10",
     "expo-image-picker": "~16.0.4",
     "expo-linking": "~8.0.8",
+    "expo-print": "^15.0.8",
     "expo-router": "~6.0.13",
     "expo-secure-store": "^15.0.8",
+    "expo-sharing": "^14.0.8",
     "expo-splash-screen": "~31.0.10",
     "expo-status-bar": "~3.0.8",
     "expo-symbols": "~1.0.7",
@@ -48,7 +52,8 @@
     "victory-native": "^41.20.1"
   },
   "devDependencies": {
-    "@types/react": "~19.1.0",
+    "@types/react": "~19.1.10",
+    "@types/react-native": "^0.73.0",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
     "typescript": "~5.9.2"

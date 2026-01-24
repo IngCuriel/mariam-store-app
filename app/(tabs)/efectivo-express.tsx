@@ -49,6 +49,7 @@ export default function EfectivoExpressScreen() {
   const [relationship, setRelationship] = useState('');
   const [createdRequest, setCreatedRequest] = useState<CashExpressRequest | null>(null);
   const [showBankAccounts, setShowBankAccounts] = useState(false);
+  const [showHowItWorks, setShowHowItWorks] = useState(false);
 
   // Calcular total a depositar
   const amountNum = parseFloat(amount) || 0;
@@ -177,19 +178,16 @@ export default function EfectivoExpressScreen() {
           contentContainerStyle={styles.contentContainer}
           showsVerticalScrollIndicator={false}
         >
-          {/* Información del servicio */}
-          <View style={styles.infoCard}>
-            <View style={styles.infoHeader}>
-              <IconSymbol name="info.circle.fill" size={24} color="#0984e3" />
-              <Text style={styles.infoTitle}>¿Cómo funciona?</Text>
-            </View>
-            <Text style={styles.infoText}>
-              1. Completa el formulario con los datos del envío{'\n'}
-              2. Deposita el total indicado en la cuenta proporcionada{'\n'}
-              3. Validamos tu depósito{'\n'}
-              4. Entregamos el dinero a tu familiar en Yuta
-            </Text>
-          </View>
+          {/* Botón para ver información del servicio */}
+          <TouchableOpacity
+            style={styles.howItWorksButton}
+            onPress={() => setShowHowItWorks(true)}
+            activeOpacity={0.7}
+          >
+            <IconSymbol name="info.circle.fill" size={20} color="#0984e3" />
+            <Text style={styles.howItWorksButtonText}>¿Cómo funciona?</Text>
+            <IconSymbol name="chevron.right" size={18} color="#0984e3" />
+          </TouchableOpacity>
 
           {/* Monto a enviar */}
           <View style={styles.section}>
@@ -371,6 +369,117 @@ export default function EfectivoExpressScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
 
+      {/* Modal de ¿Cómo funciona? */}
+      <Modal
+        visible={showHowItWorks}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setShowHowItWorks(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeaderLeft}>
+                <IconSymbol name="info.circle.fill" size={24} color="#0984e3" />
+                <Text style={styles.modalTitle}>¿Cómo funciona?</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowHowItWorks(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <IconSymbol name="xmark.circle.fill" size={24} color="#666" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.modalScrollContent} showsVerticalScrollIndicator={false}>
+              <View style={styles.howItWorksContent}>
+                <View style={styles.stepCard}>
+                  <View style={styles.stepNumber}>
+                    <Text style={styles.stepNumberText}>1</Text>
+                  </View>
+                  <View style={styles.stepContent}>
+                    <Text style={styles.stepTitle}>Completa el formulario</Text>
+                    <Text style={styles.stepDescription}>
+                      Ingresa los datos del envío: monto, remitente y destinatario
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.stepCard}>
+                  <View style={styles.stepNumber}>
+                    <Text style={styles.stepNumberText}>2</Text>
+                  </View>
+                  <View style={styles.stepContent}>
+                    <Text style={styles.stepTitle}>Realiza el depósito</Text>
+                    <Text style={styles.stepDescription}>
+                      Deposita el total indicado en cualquiera de las cuentas proporcionadas
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.stepCard}>
+                  <View style={styles.stepNumber}>
+                    <Text style={styles.stepNumberText}>3</Text>
+                  </View>
+                  <View style={styles.stepContent}>
+                    <Text style={styles.stepTitle}>Sube el comprobante</Text>
+                    <Text style={styles.stepDescription}>
+                      Toma una foto del comprobante de depósito y súbelo en "Mis Solicitudes"
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.stepCard}>
+                  <View style={styles.stepNumber}>
+                    <Text style={styles.stepNumberText}>4</Text>
+                  </View>
+                  <View style={styles.stepContent}>
+                    <Text style={styles.stepTitle}>Validamos tu depósito</Text>
+                    <Text style={styles.stepDescription}>
+                      Nuestro equipo revisa y valida tu comprobante de depósito
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.stepCard}>
+                  <View style={styles.stepNumber}>
+                    <Text style={styles.stepNumberText}>5</Text>
+                  </View>
+                  <View style={styles.stepContent}>
+                    <Text style={styles.stepTitle}>Entregamos el dinero</Text>
+                    <Text style={styles.stepDescription}>
+                      Una vez validado, entregamos el dinero a tu familiar en Yuta
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.importantInfoCard}>
+                  <IconSymbol name="exclamationmark.triangle.fill" size={20} color="#f39c12" />
+                  <View style={styles.importantInfoContent}>
+                    <Text style={styles.importantInfoTitle}>Información importante</Text>
+                    <Text style={styles.importantInfoText}>
+                      • El monto máximo por envío es de ${MAX_AMOUNT.toFixed(2)}{'\n'}
+                      • La comisión fija es de ${COMMISSION.toFixed(2)} por envío{'\n'}
+                      • El dinero se entrega solo después de validar el depósito{'\n'}
+                      • Puedes seguir el estado de tu solicitud en "Mis Solicitudes"
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </ScrollView>
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.modalButton}
+                onPress={() => setShowHowItWorks(false)}
+              >
+                <Text style={styles.modalButtonText}>Entendido</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Modal de Cuentas Bancarias */}
       <Modal
         visible={showBankAccounts}
@@ -524,28 +633,83 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 32,
   },
-  infoCard: {
+  howItWorksButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: '#e8f4f8',
     borderRadius: 12,
-    padding: 16,
+    padding: 14,
     marginBottom: 20,
     borderWidth: 1,
     borderColor: '#b8e0f0',
-  },
-  infoHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
-    marginBottom: 12,
   },
-  infoTitle: {
+  howItWorksButtonText: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#0984e3',
+    marginLeft: 8,
+  },
+  howItWorksContent: {
+    padding: 16,
+  },
+  stepCard: {
+    flexDirection: 'row',
+    marginBottom: 20,
+    gap: 12,
+  },
+  stepNumber: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#0984e3',
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  stepNumberText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#fff',
+  },
+  stepContent: {
+    flex: 1,
+  },
+  stepTitle: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#0984e3',
-  },
-  infoText: {
-    fontSize: 14,
     color: '#2d3436',
+    marginBottom: 4,
+  },
+  stepDescription: {
+    fontSize: 14,
+    color: '#636e72',
+    lineHeight: 20,
+  },
+  importantInfoCard: {
+    flexDirection: 'row',
+    backgroundColor: '#fff3cd',
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: '#ffc107',
+    gap: 12,
+  },
+  importantInfoContent: {
+    flex: 1,
+  },
+  importantInfoTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#856404',
+    marginBottom: 8,
+  },
+  importantInfoText: {
+    fontSize: 14,
+    color: '#856404',
     lineHeight: 22,
   },
   section: {
@@ -775,6 +939,12 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
+  },
+  modalHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
   },
   modalTitle: {
     fontSize: 20,

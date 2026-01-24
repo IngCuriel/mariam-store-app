@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated, Dimensions, PanResponder } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Animated, Dimensions, PanResponder, ScrollView } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/AuthContext';
@@ -67,38 +67,59 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
 
   // Calcular items del menú basado en el estado de autenticación
   const menuItems = React.useMemo(() => {
-    const userItems = [
+    const mainItems = [
       {
         id: 'tienda',
         title: 'Tienda',
+        subtitle: 'Ver productos disponibles',
         icon: 'bag.fill',
         route: '/(tabs)/',
         isActive: pathname === '/(tabs)/' || pathname === '/(tabs)',
         visible: true,
+        color: '#0984e3',
       },
       {
         id: 'efectivo-express',
         title: 'Efectivo Express',
+        subtitle: 'Envío de efectivo rápido',
         icon: 'bolt.fill',
         route: '/(tabs)/efectivo-express',
         isActive: pathname?.includes('/efectivo-express'),
         visible: true,
+        color: '#f39c12',
+      },
+    ];
+
+    const userItems = [
+      {
+        id: 'perfil',
+        title: 'Mi Perfil',
+        subtitle: 'Ver y editar mi información',
+        icon: 'person.circle.fill',
+        route: '/(tabs)/perfil',
+        isActive: pathname?.includes('/perfil'),
+        visible: isAuthenticated,
+        color: '#0984e3',
       },
       {
         id: 'mis-pedidos',
         title: 'Mis Pedidos',
-        icon: 'bag.fill',
+        subtitle: 'Historial de compras',
+        icon: 'shippingbox.fill',
         route: '/(tabs)/mis-pedidos',
         isActive: pathname?.includes('/mis-pedidos') && !pathname?.includes('/admin'),
         visible: isAuthenticated,
+        color: '#2ecc71',
       },
       {
         id: 'mis-solicitudes',
         title: 'Mis Solicitudes',
+        subtitle: 'Estado de envíos',
         icon: 'doc.text.fill',
         route: '/(tabs)/mis-solicitudes',
         isActive: pathname?.includes('/mis-solicitudes') && !pathname?.includes('/admin'),
         visible: isAuthenticated,
+        color: '#3498db',
       },
     ];
 
@@ -106,38 +127,47 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
       {
         id: 'ventas',
         title: 'Ventas',
-        icon: 'doc.text.fill',
+        subtitle: 'Registro de ventas',
+        icon: 'dollarsign.circle.fill',
         route: '/(tabs)/sales',
         isActive: pathname?.includes('/sales') && !pathname?.includes('/stats') && !pathname?.includes('/admin'),
         visible: isAdmin,
+        color: '#27ae60',
       },
       {
         id: 'estadisticas',
         title: 'Estadísticas',
+        subtitle: 'Análisis y reportes',
         icon: 'chart.bar.fill',
         route: '/(tabs)/sales/stats',
         isActive: pathname?.includes('/stats') && !pathname?.includes('/admin'),
         visible: isAdmin,
+        color: '#9b59b6',
       },
       {
         id: 'admin-pedidos',
         title: 'Todos los Pedidos',
+        subtitle: 'Gestionar pedidos',
         icon: 'shippingbox.fill',
         route: '/(tabs)/admin/pedidos',
         isActive: pathname?.includes('/admin/pedidos'),
         visible: isAdmin,
+        color: '#e67e22',
       },
       {
         id: 'admin-solicitudes',
         title: 'Todas las Solicitudes',
+        subtitle: 'Gestionar envíos',
         icon: 'bolt.circle.fill',
         route: '/(tabs)/admin/solicitudes',
         isActive: pathname?.includes('/admin/solicitudes'),
         visible: isAdmin,
+        color: '#e74c3c',
       },
     ];
     
     return {
+      mainItems: mainItems.filter(item => item.visible),
       userItems: userItems.filter(item => item.visible),
       adminItems: adminItems.filter(item => item.visible),
     };
@@ -184,70 +214,137 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
       >
         <View style={styles.menuHeader}>
           {isAuthenticated && user ? (
-            <View style={styles.userHeaderContent}>
-              <View style={styles.userAvatar}>
-                <IconSymbol name="person.fill" size={24} color="#0984e3" />
-              </View>
-              <View style={styles.userInfo}>
-                <Text style={styles.userName}>{user.name}</Text>
-                <Text style={styles.userEmail}>{user.email}</Text>
-                <View style={styles.userRoleBadge}>
-                  <Text style={styles.userRoleText}>
-                    {user.role === 'ADMIN' ? '👑 Administrador' : '👤 Cliente'}
-                  </Text>
+            <View style={styles.userHeaderContainer}>
+              <TouchableOpacity
+                style={styles.userHeaderButton}
+                onPress={() => {
+                  handleNavigate('/(tabs)/perfil');
+                }}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.userAvatarSmall, isAdmin && styles.userAvatarSmallAdmin]}>
+                  <IconSymbol 
+                    name={isAdmin ? "gearshape.fill" : "person.fill"} 
+                    size={20} 
+                    color="#fff" 
+                  />
                 </View>
-              </View>
+                <Text style={styles.userNameHeader} numberOfLines={1}>
+                  {user.name}
+                </Text>
+                <IconSymbol name="chevron.right" size={16} color="#95a5a6" />
+              </TouchableOpacity>
+              <TouchableOpacity 
+                onPress={onClose} 
+                style={styles.closeButton}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <IconSymbol name="xmark.circle.fill" size={24} color="#95a5a6" />
+              </TouchableOpacity>
             </View>
           ) : (
             <View style={styles.menuHeaderContent}>
               <View style={styles.logoContainer}>
-                <IconSymbol name="bag.fill" size={32} color="#0984e3" />
+                <IconSymbol name="bag.fill" size={36} color="#0984e3" />
               </View>
               <Text style={styles.menuTitle}>Mariam Store</Text>
               <Text style={styles.menuSubtitle}>Sistema de Gestión</Text>
+              <TouchableOpacity 
+                onPress={onClose} 
+                style={styles.closeButtonHeader}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <IconSymbol name="xmark.circle.fill" size={24} color="#95a5a6" />
+              </TouchableOpacity>
             </View>
           )}
-          <TouchableOpacity 
-            onPress={onClose} 
-            style={styles.closeButton}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <IconSymbol name="xmark.circle.fill" size={28} color="#666" />
-          </TouchableOpacity>
         </View>
 
-        <View style={styles.menuItems}>
+        <ScrollView 
+          style={styles.menuItems}
+          contentContainerStyle={styles.menuItemsContent}
+          showsVerticalScrollIndicator={false}
+        >
           {!authLoading && (
             <>
+              {/* Sección Principal */}
+              {menuItems.mainItems.length > 0 && (
+                <View style={styles.menuSection}>
+                  {menuItems.mainItems.map((item) => (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[
+                        styles.menuCard,
+                        item.isActive && styles.menuCardActive,
+                      ]}
+                      onPress={() => handleNavigate(item.route)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={[styles.menuCardIconContainer, { backgroundColor: item.color + '15' }]}>
+                        <IconSymbol
+                          name={item.icon as any}
+                          size={28}
+                          color={item.color}
+                        />
+                      </View>
+                      <View style={styles.menuCardContent}>
+                        <Text style={[
+                          styles.menuCardTitle,
+                          item.isActive && styles.menuCardTitleActive,
+                        ]}>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.menuCardSubtitle}>
+                          {item.subtitle}
+                        </Text>
+                      </View>
+                      <IconSymbol
+                        name="chevron.right"
+                        size={20}
+                        color={item.isActive ? item.color : '#95a5a6'}
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+
               {/* Sección de Usuario */}
               {menuItems.userItems.length > 0 && (
                 <View style={styles.menuSection}>
-                  <Text style={styles.sectionLabel}>Usuario</Text>
+                  <Text style={styles.sectionLabel}>Mi Cuenta</Text>
                   {menuItems.userItems.map((item) => (
                     <TouchableOpacity
                       key={item.id}
                       style={[
-                        styles.menuItem,
-                        item.isActive && styles.menuItemActive,
+                        styles.menuCard,
+                        item.isActive && styles.menuCardActive,
                       ]}
                       onPress={() => handleNavigate(item.route)}
+                      activeOpacity={0.7}
                     >
-                      <View style={styles.menuItemContent}>
+                      <View style={[styles.menuCardIconContainer, { backgroundColor: item.color + '15' }]}>
                         <IconSymbol
                           name={item.icon as any}
                           size={24}
-                          color={item.isActive ? '#0984e3' : '#666'}
+                          color={item.color}
                         />
-                        <Text
-                          style={[
-                            styles.menuItemText,
-                            item.isActive && styles.menuItemTextActive,
-                          ]}
-                        >
+                      </View>
+                      <View style={styles.menuCardContent}>
+                        <Text style={[
+                          styles.menuCardTitle,
+                          item.isActive && styles.menuCardTitleActive,
+                        ]}>
                           {item.title}
                         </Text>
+                        <Text style={styles.menuCardSubtitle}>
+                          {item.subtitle}
+                        </Text>
                       </View>
-                      {item.isActive && <View style={styles.activeIndicator} />}
+                      <IconSymbol
+                        name="chevron.right"
+                        size={20}
+                        color={item.isActive ? item.color : '#95a5a6'}
+                      />
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -256,32 +353,43 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
               {/* Sección de Administrador */}
               {isAdmin && menuItems.adminItems.length > 0 && (
                 <View style={styles.menuSection}>
-                  <Text style={styles.sectionLabel}>Administración</Text>
+                  <View style={styles.sectionHeader}>
+                    <IconSymbol name="gearshape.fill" size={18} color="#636e72" />
+                    <Text style={styles.sectionLabel}>Administración</Text>
+                  </View>
                   {menuItems.adminItems.map((item) => (
                     <TouchableOpacity
                       key={item.id}
                       style={[
-                        styles.menuItem,
-                        item.isActive && styles.menuItemActive,
+                        styles.menuCard,
+                        item.isActive && styles.menuCardActive,
                       ]}
                       onPress={() => handleNavigate(item.route)}
+                      activeOpacity={0.7}
                     >
-                      <View style={styles.menuItemContent}>
+                      <View style={[styles.menuCardIconContainer, { backgroundColor: item.color + '15' }]}>
                         <IconSymbol
                           name={item.icon as any}
                           size={24}
-                          color={item.isActive ? '#0984e3' : '#666'}
+                          color={item.color}
                         />
-                        <Text
-                          style={[
-                            styles.menuItemText,
-                            item.isActive && styles.menuItemTextActive,
-                          ]}
-                        >
+                      </View>
+                      <View style={styles.menuCardContent}>
+                        <Text style={[
+                          styles.menuCardTitle,
+                          item.isActive && styles.menuCardTitleActive,
+                        ]}>
                           {item.title}
                         </Text>
+                        <Text style={styles.menuCardSubtitle}>
+                          {item.subtitle}
+                        </Text>
                       </View>
-                      {item.isActive && <View style={styles.activeIndicator} />}
+                      <IconSymbol
+                        name="chevron.right"
+                        size={20}
+                        color={item.isActive ? item.color : '#95a5a6'}
+                      />
                     </TouchableOpacity>
                   ))}
                 </View>
@@ -293,22 +401,10 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
               <Text style={styles.loadingText}>Cargando...</Text>
             </View>
           )}
-        </View>
+        </ScrollView>
 
         <View style={styles.menuFooter}>
-          {isAuthenticated ? (
-            <TouchableOpacity
-              style={styles.logoutButton}
-              onPress={async () => {
-                await logout();
-                onClose();
-                router.replace('/(tabs)/' as any);
-              }}
-            >
-              <IconSymbol name="arrow.right.square.fill" size={20} color="#e74c3c" />
-              <Text style={styles.logoutText}>Cerrar Sesión</Text>
-            </TouchableOpacity>
-          ) : (
+          {!isAuthenticated && (
             <TouchableOpacity
               style={styles.loginButton}
               onPress={() => {
@@ -353,6 +449,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 10,
+    flexDirection: 'column',
   },
   menuHeader: {
     paddingTop: 60,
@@ -360,122 +457,163 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     borderBottomWidth: 1,
     borderBottomColor: '#e9ecef',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    backgroundColor: '#f8f9fa',
   },
   menuHeaderContent: {
-    flex: 1,
     alignItems: 'center',
+    position: 'relative',
   },
   logoContainer: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     backgroundColor: '#e8f4f8',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
+    borderWidth: 2,
+    borderColor: '#0984e3',
   },
   menuTitle: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: 'bold',
     color: '#2d3436',
     marginBottom: 4,
   },
   menuSubtitle: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#636e72',
   },
-  userHeaderContent: {
+  userHeaderContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  userHeaderButton: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
     gap: 12,
+    paddingVertical: 8,
   },
-  userAvatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#e8f4f8',
+  userAvatarSmall: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#0984e3',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  userInfo: {
+  userAvatarSmallAdmin: {
+    backgroundColor: '#e74c3c',
+  },
+  userNameHeader: {
     flex: 1,
-  },
-  userName: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#2d3436',
-    marginBottom: 4,
-  },
-  userEmail: {
-    fontSize: 13,
-    color: '#636e72',
-    marginBottom: 6,
-  },
-  userRoleBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#0984e3',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  userRoleText: {
-    fontSize: 11,
+    fontSize: 16,
     fontWeight: '600',
-    color: '#fff',
+    color: '#2d3436',
   },
   closeButton: {
-    padding: 8,
+    padding: 6,
     borderRadius: 20,
-    backgroundColor: '#f1f3f5',
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+  },
+  closeButtonHeader: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    padding: 6,
+    borderRadius: 20,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#e9ecef',
   },
   menuItems: {
     flex: 1,
+  },
+  menuItemsContent: {
     paddingTop: 8,
+    paddingBottom: 8,
   },
-  menuItem: {
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+  menuSection: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    position: 'relative',
+    gap: 8,
+    marginBottom: 12,
+    marginTop: 8,
   },
-  menuItemActive: {
+  sectionLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#636e72',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 12,
+    marginTop: 8,
+  },
+  menuCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  menuCardActive: {
     backgroundColor: '#f0f7ff',
+    borderColor: '#0984e3',
+    borderWidth: 1.5,
+    shadowColor: '#0984e3',
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  menuItemContent: {
-    flexDirection: 'row',
+  menuCardIconContainer: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    justifyContent: 'center',
     alignItems: 'center',
+    marginRight: 12,
+  },
+  menuCardContent: {
     flex: 1,
-    gap: 16,
   },
-  menuItemText: {
+  menuCardTitle: {
     fontSize: 16,
-    color: '#2d3436',
-    fontWeight: '500',
-  },
-  menuItemTextActive: {
-    color: '#0984e3',
     fontWeight: '600',
+    color: '#2d3436',
+    marginBottom: 4,
   },
-  activeIndicator: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 4,
-    backgroundColor: '#0984e3',
-    borderTopRightRadius: 2,
-    borderBottomRightRadius: 2,
+  menuCardTitleActive: {
+    color: '#0984e3',
+    fontWeight: '700',
+  },
+  menuCardSubtitle: {
+    fontSize: 12,
+    color: '#95a5a6',
+    lineHeight: 16,
   },
   menuFooter: {
     padding: 20,
+    paddingBottom: 30,
     borderTopWidth: 1,
     borderTopColor: '#e9ecef',
+    backgroundColor: '#fff',
+    zIndex: 1000,
   },
   footerInfo: {
     alignItems: 'center',
