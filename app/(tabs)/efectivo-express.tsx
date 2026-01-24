@@ -24,9 +24,11 @@ import {
   CashExpressConfig,
   getSuggestedAvailability,
   SuggestedAvailability,
+  getBankAccounts,
+  BankAccount,
 } from '@/services/cashExpressApi';
-import { MAX_AMOUNT, COMMISSION, BANK_ACCOUNTS } from '@/constants/cashExpress';
 import { formatPrice } from '@/utils/formatters';
+import * as Linking from 'expo-linking';
 
 export default function EfectivoExpressScreen() {
   const router = useRouter();
@@ -45,18 +47,33 @@ export default function EfectivoExpressScreen() {
   const [config, setConfig] = useState<CashExpressConfig | null>(null);
   const [suggestedAvailability, setSuggestedAvailability] = useState<SuggestedAvailability | null>(null);
   const [loadingSuggestion, setLoadingSuggestion] = useState(false);
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [showContactModal, setShowContactModal] = useState(false);
 
-  // Calcular total a depositar
+  // Calcular total a depositar usando valores de configuración
   const amountNum = parseFloat(amount) || 0;
-  const totalToDeposit = amountNum + COMMISSION;
-  const isValidAmount = amountNum > 0 && amountNum <= MAX_AMOUNT;
+  const maxAmount = config?.maxAmount || 1000;
+  const commissionPercentage = config?.commissionPercentage || 6.5;
+  const commission = amountNum > 0 ? Math.round((amountNum * commissionPercentage) / 100 * 100) / 100 : 0;
+  const totalToDeposit = amountNum + commission;
+  const isValidAmount = amountNum > 0 && amountNum <= maxAmount;
   // Solo validar el monto, los datos del remitente y destinatario se pedirán después
   const isFormValid = isValidAmount;
 
-  // Cargar configuración al montar el componente
+  // Cargar configuración y cuentas bancarias al montar el componente
   useEffect(() => {
     loadConfig();
+    loadBankAccounts();
   }, []);
+
+  const loadBankAccounts = async () => {
+    try {
+      const accounts = await getBankAccounts();
+      setBankAccounts(accounts);
+    } catch (error) {
+      console.error('Error cargando cuentas bancarias:', error);
+    }
+  };
 
   const loadConfig = async () => {
     try {
@@ -74,6 +91,8 @@ export default function EfectivoExpressScreen() {
         nonWorkingDayMessage: 'Tu solicitud será procesada el próximo día hábil.',
         availableBalance: 0,
         dailyMinimumDeposit: 500,
+        maxAmount: 1000,
+        commissionPercentage: 6.5,
       });
     }
   };
@@ -217,7 +236,7 @@ export default function EfectivoExpressScreen() {
     Alert.alert(
       '📋 Resumen del Envío',
       `Monto a enviar: $${amountNum.toFixed(2)}\n` +
-      `Comisión: $${COMMISSION.toFixed(2)}\n` +
+      `Comisión (${commissionPercentage}%): $${commission.toFixed(2)}\n` +
       `Total a depositar: $${totalToDeposit.toFixed(2)}\n\n` +
       `Los datos del remitente y destinatario se solicitarán después de validar el depósito.`,
       [
@@ -295,7 +314,7 @@ export default function EfectivoExpressScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>💰 Monto a Enviar</Text>
             <Text style={styles.sectionSubtitle}>
-              Máximo: ${MAX_AMOUNT.toFixed(2)} | Comisión: ${COMMISSION.toFixed(2)} por envío
+              Máximo: ${formatPrice(maxAmount)} | Comisión: ${commissionPercentage}%
             </Text>
             
             <View style={styles.amountContainer}>
@@ -311,9 +330,9 @@ export default function EfectivoExpressScreen() {
                   maxLength={6}
                 />
               </View>
-              {amountNum > MAX_AMOUNT && (
+              {amountNum > maxAmount && (
                 <Text style={styles.errorText}>
-                  El monto máximo es ${MAX_AMOUNT.toFixed(2)}
+                  El monto máximo es {formatPrice(maxAmount)}
                 </Text>
               )}
             </View>
@@ -352,7 +371,9 @@ export default function EfectivoExpressScreen() {
                 </View>
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>Comisión:</Text>
-                  <Text style={styles.summaryValue}>${COMMISSION.toFixed(2)}</Text>
+                  <Text style={styles.summaryValue}>
+                    {formatPrice(commission)} ({commissionPercentage}%)
+                  </Text>
                 </View>
                 <View style={styles.summaryDivider} />
                 <View style={styles.summaryRow}>
@@ -477,8 +498,8 @@ export default function EfectivoExpressScreen() {
                   <View style={styles.importantInfoContent}>
                     <Text style={styles.importantInfoTitle}>Información importante</Text>
                     <Text style={styles.importantInfoText}>
-                      • El monto máximo por envío es de ${MAX_AMOUNT.toFixed(2)}{'\n'}
-                      • La comisión fija es de ${COMMISSION.toFixed(2)} por envío{'\n'}
+                      • El monto máximo por envío es de {formatPrice(maxAmount)}{'\n'}
+                      • La comisión es del {commissionPercentage}% sobre el monto a enviar{'\n'}
                       • El dinero se entrega solo después de validar el depósito{'\n'}
                       • Puedes seguir el estado de tu solicitud en "Mis Solicitudes"
                     </Text>
@@ -576,49 +597,68 @@ export default function EfectivoExpressScreen() {
                   💳 Deposita en cualquiera de estas cuentas:
                 </Text>
 
-                {/* Cuenta BanCoppel */}
-                <View style={styles.bankAccountCard}>
-                  <View style={styles.bankAccountHeader}>
-                    <IconSymbol name="creditcard.fill" size={24} color="#0984e3" />
-                    <Text style={styles.bankAccountName}>{BANK_ACCOUNTS.bancoppel.name}</Text>
+                {bankAccounts.length === 0 ? (
+                  <View style={styles.noAccountsCard}>
+                    <IconSymbol name="creditcard" size={32} color="#bdc3c7" />
+                    <Text style={styles.noAccountsText}>
+                      No hay cuentas configuradas. Contacta al administrador.
+                    </Text>
+                    <TouchableOpacity
+                      style={styles.contactButton}
+                      onPress={() => setShowContactModal(true)}
+                    >
+                      <IconSymbol name="envelope.fill" size={18} color="#0984e3" />
+                      <Text style={styles.contactButtonText}>Ver Datos de Contacto</Text>
+                    </TouchableOpacity>
                   </View>
-                  <View style={styles.bankAccountInfo}>
-                    <View style={styles.bankAccountRow}>
-                      <Text style={styles.bankAccountLabel}>Cuenta:</Text>
-                      <Text style={styles.bankAccountValue} selectable>
-                        {BANK_ACCOUNTS.bancoppel.account}
-                      </Text>
+                ) : (
+                  bankAccounts.map((account, index) => (
+                    <View key={account.id} style={styles.bankAccountCard}>
+                      <View style={styles.bankAccountHeader}>
+                        <IconSymbol 
+                          name="creditcard.fill" 
+                          size={24} 
+                          color={index % 2 === 0 ? "#0984e3" : "#e74c3c"} 
+                        />
+                        <Text style={styles.bankAccountName}>
+                          {account.bankName || 'Banco'}
+                        </Text>
+                      </View>
+                      {account.beneficiaryName && (
+                        <View style={styles.bankAccountBeneficiary}>
+                          <Text style={styles.bankAccountBeneficiaryLabel}>Beneficiario:</Text>
+                          <Text style={styles.bankAccountBeneficiaryValue}>
+                            {account.beneficiaryName}
+                          </Text>
+                        </View>
+                      )}
+                      <View style={styles.bankAccountInfo}>
+                        <View style={styles.bankAccountRow}>
+                          <Text style={styles.bankAccountLabel}>Cuenta:</Text>
+                          <Text style={styles.bankAccountValue} selectable>
+                            {account.accountNumber}
+                          </Text>
+                        </View>
+                        {account.clabe && (
+                          <View style={styles.bankAccountRow}>
+                            <Text style={styles.bankAccountLabel}>CLABE:</Text>
+                            <Text style={styles.bankAccountValue} selectable>
+                              {account.clabe}
+                            </Text>
+                          </View>
+                        )}
+                        {account.concept && (
+                          <View style={styles.bankAccountRow}>
+                            <Text style={styles.bankAccountLabel}>Concepto:</Text>
+                            <Text style={styles.bankAccountValue}>
+                              {account.concept}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
                     </View>
-                    <View style={styles.bankAccountRow}>
-                      <Text style={styles.bankAccountLabel}>CLABE:</Text>
-                      <Text style={styles.bankAccountValue} selectable>
-                        {BANK_ACCOUNTS.bancoppel.clabe}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                {/* Cuenta Banco Azteca */}
-                <View style={styles.bankAccountCard}>
-                  <View style={styles.bankAccountHeader}>
-                    <IconSymbol name="creditcard.fill" size={24} color="#e74c3c" />
-                    <Text style={styles.bankAccountName}>{BANK_ACCOUNTS.bancoAzteca.name}</Text>
-                  </View>
-                  <View style={styles.bankAccountInfo}>
-                    <View style={styles.bankAccountRow}>
-                      <Text style={styles.bankAccountLabel}>Cuenta:</Text>
-                      <Text style={styles.bankAccountValue} selectable>
-                        {BANK_ACCOUNTS.bancoAzteca.account}
-                      </Text>
-                    </View>
-                    <View style={styles.bankAccountRow}>
-                      <Text style={styles.bankAccountLabel}>CLABE:</Text>
-                      <Text style={styles.bankAccountValue} selectable>
-                        {BANK_ACCOUNTS.bancoAzteca.clabe}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
+                  ))
+                )}
 
                 <View style={styles.importantNote}>
                   <IconSymbol name="exclamationmark.triangle.fill" size={20} color="#f39c12" />
@@ -638,6 +678,65 @@ export default function EfectivoExpressScreen() {
                 }}
               >
                 <Text style={styles.modalButtonText}>Ver Mis Solicitudes</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+      {/* Modal de Contacto del Administrador */}
+      <Modal
+        visible={showContactModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowContactModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>📞 Datos de Contacto</Text>
+              <TouchableOpacity
+                onPress={() => setShowContactModal(false)}
+                style={styles.modalCloseButton}
+              >
+                <IconSymbol name="xmark.circle.fill" size={24} color="#95a5a6" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.contactModalBody}>
+              <Text style={styles.contactModalDescription}>
+                Para cualquier duda o consulta, puedes contactarnos a través de:
+              </Text>
+
+              <TouchableOpacity
+                style={styles.contactItem}
+                onPress={() => {
+                  Linking.openURL('mailto:minisuper.curiel@gmail.com?subject=Consulta Efectivo Express');
+                }}
+              >
+                <View style={styles.contactItemIcon}>
+                  <IconSymbol name="envelope.fill" size={24} color="#0984e3" />
+                </View>
+                <View style={styles.contactItemContent}>
+                  <Text style={styles.contactItemLabel}>Correo Electrónico</Text>
+                  <Text style={styles.contactItemValue}>minisuper.curiel@gmail.com</Text>
+                </View>
+                <IconSymbol name="chevron.right" size={20} color="#95a5a6" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.contactItem}
+                onPress={() => {
+                  Linking.openURL('https://www.facebook.com/minisuper.curiel');
+                }}
+              >
+                <View style={styles.contactItemIcon}>
+                  <IconSymbol name="link" size={24} color="#1877f2" />
+                </View>
+                <View style={styles.contactItemContent}>
+                  <Text style={styles.contactItemLabel}>Facebook</Text>
+                  <Text style={styles.contactItemValue}>MiniSuper Curiel</Text>
+                </View>
+                <IconSymbol name="chevron.right" size={20} color="#95a5a6" />
               </TouchableOpacity>
             </View>
           </View>
@@ -1219,6 +1318,38 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
   },
+  bankAccountBeneficiary: {
+    marginBottom: 8,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+  },
+  bankAccountBeneficiaryLabel: {
+    fontSize: 12,
+    color: '#636e72',
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  bankAccountBeneficiaryValue: {
+    fontSize: 14,
+    color: '#2d3436',
+    fontWeight: '600',
+  },
+  noAccountsCard: {
+    alignItems: 'center',
+    padding: 24,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#e9ecef',
+    borderStyle: 'dashed',
+  },
+  noAccountsText: {
+    fontSize: 14,
+    color: '#636e72',
+    marginTop: 12,
+    textAlign: 'center',
+  },
   importantNote: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -1251,5 +1382,64 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: '#fff',
+  },
+  contactButton: {
+    backgroundColor: '#0984e3',
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 15,
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  contactButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  modalCloseButton: {
+    padding: 5,
+  },
+  contactModalBody: {
+    gap: 15,
+  },
+  contactModalDescription: {
+    fontSize: 15,
+    color: '#636e72',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  contactItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8f9fa',
+    borderRadius: 10,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+    gap: 15,
+  },
+  contactItemIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#e0f2f7',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  contactItemContent: {
+    flex: 1,
+  },
+  contactItemLabel: {
+    fontSize: 13,
+    color: '#636e72',
+    fontWeight: '500',
+  },
+  contactItemValue: {
+    fontSize: 16,
+    color: '#2d3436',
+    fontWeight: 'bold',
   },
 });

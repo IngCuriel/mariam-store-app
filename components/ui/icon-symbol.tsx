@@ -81,9 +81,13 @@ const MAPPING: Record<string, MaterialIconName> = {
   // Estados y tiempo
   'hourglass': 'hourglass-empty',
   
+  // Notificaciones
+  'bell.fill': 'notifications',
+  
   // Email y comunicación
   'envelope.fill': 'email',
   'envelope': 'email',
+  'link': 'link',
   
   // Visualización
   'eye.fill': 'visibility',

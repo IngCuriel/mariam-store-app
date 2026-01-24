@@ -22,6 +22,10 @@ import {
   addBalance,
   getBalanceHistory,
   BalanceHistory,
+  BankAccount,
+  createBankAccount,
+  updateBankAccount,
+  deleteBankAccount,
 } from '@/services/cashExpressApi';
 import DateTimePicker from '@react-native-community/datetimepicker';
 
@@ -62,6 +66,10 @@ export default function ConfigEfectivoExpressScreen() {
   // Mensaje personalizado
   const [nonWorkingDayMessage, setNonWorkingDayMessage] = useState('');
 
+  // Estados para monto máximo y comisión
+  const [maxAmount, setMaxAmount] = useState(1000);
+  const [commissionPercentage, setCommissionPercentage] = useState(6.5);
+
   // Estados para saldo
   const [availableBalance, setAvailableBalance] = useState(0);
   const [dailyMinimumDeposit, setDailyMinimumDeposit] = useState(500);
@@ -71,6 +79,19 @@ export default function ConfigEfectivoExpressScreen() {
   const [newBalanceDescription, setNewBalanceDescription] = useState('');
   const [addingBalance, setAddingBalance] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
+
+  // Estados para cuentas bancarias
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [showBankAccountModal, setShowBankAccountModal] = useState(false);
+  const [editingBankAccount, setEditingBankAccount] = useState<BankAccount | null>(null);
+  const [bankAccountForm, setBankAccountForm] = useState({
+    beneficiaryName: '',
+    accountNumber: '',
+    clabe: '',
+    concept: '',
+    bankName: '',
+  });
+  const [savingBankAccount, setSavingBankAccount] = useState(false);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -93,6 +114,9 @@ export default function ConfigEfectivoExpressScreen() {
       setNonWorkingDayMessage(data.nonWorkingDayMessage);
       setAvailableBalance(data.availableBalance || 0);
       setDailyMinimumDeposit(data.dailyMinimumDeposit || 500);
+      setMaxAmount(data.maxAmount || 1000);
+      setCommissionPercentage(data.commissionPercentage || 6.5);
+      setBankAccounts(data.bankAccounts || []);
 
       // Cargar historial de saldo
       loadBalanceHistory();
@@ -248,6 +272,8 @@ export default function ConfigEfectivoExpressScreen() {
         holidays,
         nonWorkingDayMessage: nonWorkingDayMessage || 'Tu solicitud será procesada el próximo día hábil.',
         dailyMinimumDeposit,
+        maxAmount,
+        commissionPercentage,
       });
       Alert.alert('Éxito', 'Configuración guardada exitosamente', [
         { text: 'OK', onPress: () => router.back() },
@@ -477,6 +503,198 @@ export default function ConfigEfectivoExpressScreen() {
           />
         </View>
 
+        {/* Configuración de Montos y Comisión */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>💰 Montos y Comisión</Text>
+          <Text style={styles.sectionDescription}>
+            Configura el monto máximo permitido y el porcentaje de comisión
+          </Text>
+
+          {/* Monto Máximo */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>Monto Máximo de Envío *</Text>
+            <Text style={styles.inputDescription}>
+              Monto máximo que un cliente puede enviar en una sola solicitud
+            </Text>
+            <TextInput
+              style={styles.amountInput}
+              value={maxAmount.toString()}
+              onChangeText={(text) => {
+                const num = parseFloat(text) || 0;
+                if (!isNaN(num) && num >= 0 && num <= 100000) {
+                  setMaxAmount(num);
+                }
+              }}
+              keyboardType="numeric"
+              placeholder="1000"
+              placeholderTextColor="#95a5a6"
+            />
+            <Text style={styles.inputHint}>
+              Máximo permitido: $100,000
+            </Text>
+          </View>
+
+          {/* Porcentaje de Comisión */}
+          <View style={styles.inputGroup}>
+            <Text style={styles.inputLabel}>Porcentaje de Comisión *</Text>
+            <Text style={styles.inputDescription}>
+              Porcentaje que se cobrará como comisión sobre el monto a enviar
+            </Text>
+            <View style={styles.commissionInputContainer}>
+              <TextInput
+                style={[styles.amountInput, styles.commissionInput]}
+                value={commissionPercentage.toString()}
+                onChangeText={(text) => {
+                  const num = parseFloat(text) || 0;
+                  if (!isNaN(num) && num >= 0 && num <= 100) {
+                    setCommissionPercentage(num);
+                  }
+                }}
+                keyboardType="decimal-pad"
+                placeholder="6.5"
+                placeholderTextColor="#95a5a6"
+              />
+              <View style={styles.percentSymbol}>
+                <Text style={styles.percentSymbolText}>%</Text>
+              </View>
+            </View>
+            <Text style={styles.inputHint}>
+              Ejemplo: {commissionPercentage}% sobre {formatCurrency(maxAmount)} = {formatCurrency((maxAmount * commissionPercentage) / 100)} de comisión
+            </Text>
+          </View>
+        </View>
+
+        {/* Gestión de Cuentas Bancarias */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>💳 Cuentas Bancarias</Text>
+            <TouchableOpacity
+              style={styles.addAccountButton}
+              onPress={() => {
+                setEditingBankAccount(null);
+                setBankAccountForm({
+                  beneficiaryName: '',
+                  accountNumber: '',
+                  clabe: '',
+                  concept: '',
+                  bankName: '',
+                });
+                setShowBankAccountModal(true);
+              }}
+            >
+              <IconSymbol name="plus.circle.fill" size={20} color="#0984e3" />
+              <Text style={styles.addAccountButtonText}>Agregar Cuenta</Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.sectionDescription}>
+            Configura las cuentas bancarias donde los clientes pueden realizar depósitos
+          </Text>
+
+          {bankAccounts.length === 0 ? (
+            <View style={styles.emptyAccounts}>
+              <IconSymbol name="creditcard" size={48} color="#bdc3c7" />
+              <Text style={styles.emptyAccountsText}>No hay cuentas configuradas</Text>
+              <Text style={styles.emptyAccountsSubtext}>
+                Agrega al menos una cuenta para que los clientes puedan depositar
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.accountsList}>
+              {bankAccounts.map((account) => (
+                <View key={account.id} style={styles.accountCard}>
+                  <View style={styles.accountCardHeader}>
+                    <View style={styles.accountCardInfo}>
+                      <IconSymbol name="creditcard.fill" size={24} color="#0984e3" />
+                      <View style={styles.accountCardTitle}>
+                        <Text style={styles.accountBankName}>
+                          {account.bankName || 'Banco'}
+                        </Text>
+                        <Text style={styles.accountBeneficiary}>
+                          {account.beneficiaryName}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={styles.accountCardActions}>
+                      <TouchableOpacity
+                        style={styles.editAccountButton}
+                        onPress={() => {
+                          setEditingBankAccount(account);
+                          setBankAccountForm({
+                            beneficiaryName: account.beneficiaryName,
+                            accountNumber: account.accountNumber,
+                            clabe: account.clabe || '',
+                            concept: account.concept || '',
+                            bankName: account.bankName || '',
+                          });
+                          setShowBankAccountModal(true);
+                        }}
+                      >
+                        <IconSymbol name="pencil" size={18} color="#0984e3" />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.deleteAccountButton}
+                        onPress={() => {
+                          Alert.alert(
+                            'Eliminar Cuenta',
+                            `¿Estás seguro de eliminar la cuenta de ${account.beneficiaryName}?`,
+                            [
+                              { text: 'Cancelar', style: 'cancel' },
+                              {
+                                text: 'Eliminar',
+                                style: 'destructive',
+                                onPress: async () => {
+                                  try {
+                                    await deleteBankAccount(account.id);
+                                    setBankAccounts(bankAccounts.filter(a => a.id !== account.id));
+                                    Alert.alert('Éxito', 'Cuenta eliminada exitosamente');
+                                  } catch (error: any) {
+                                    Alert.alert('Error', error.response?.data?.error || 'No se pudo eliminar la cuenta');
+                                  }
+                                },
+                              },
+                            ]
+                          );
+                        }}
+                      >
+                        <IconSymbol name="trash.fill" size={18} color="#e74c3c" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  <View style={styles.accountDetails}>
+                    <View style={styles.accountDetailRow}>
+                      <Text style={styles.accountDetailLabel}>Cuenta:</Text>
+                      <Text style={styles.accountDetailValue} selectable>
+                        {account.accountNumber}
+                      </Text>
+                    </View>
+                    {account.clabe && (
+                      <View style={styles.accountDetailRow}>
+                        <Text style={styles.accountDetailLabel}>CLABE:</Text>
+                        <Text style={styles.accountDetailValue} selectable>
+                          {account.clabe}
+                        </Text>
+                      </View>
+                    )}
+                    {account.concept && (
+                      <View style={styles.accountDetailRow}>
+                        <Text style={styles.accountDetailLabel}>Concepto:</Text>
+                        <Text style={styles.accountDetailValue}>
+                          {account.concept}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  {account.isActive === false && (
+                    <View style={styles.inactiveBadge}>
+                      <Text style={styles.inactiveBadgeText}>Inactiva</Text>
+                    </View>
+                  )}
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
         {/* Botón Guardar */}
         <TouchableOpacity
           style={[styles.saveButton, saving && styles.saveButtonDisabled]}
@@ -595,6 +813,186 @@ export default function ConfigEfectivoExpressScreen() {
           minimumDate={new Date()}
         />
       )}
+
+      {/* Modal para Agregar/Editar Cuenta Bancaria */}
+      <Modal
+        visible={showBankAccountModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          setShowBankAccountModal(false);
+          setEditingBankAccount(null);
+          setBankAccountForm({
+            beneficiaryName: '',
+            accountNumber: '',
+            clabe: '',
+            concept: '',
+            bankName: '',
+          });
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {editingBankAccount ? 'Editar Cuenta Bancaria' : 'Agregar Cuenta Bancaria'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setShowBankAccountModal(false);
+                  setEditingBankAccount(null);
+                  setBankAccountForm({
+                    beneficiaryName: '',
+                    accountNumber: '',
+                    clabe: '',
+                    concept: '',
+                    bankName: '',
+                  });
+                }}
+                style={styles.modalCloseButton}
+              >
+                <IconSymbol name="xmark.circle.fill" size={24} color="#95a5a6" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={styles.modalBody}>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Nombre del Banco *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={bankAccountForm.bankName}
+                  onChangeText={(text) => setBankAccountForm({ ...bankAccountForm, bankName: text })}
+                  placeholder="Ej: BanCoppel, Banco Azteca, etc."
+                  placeholderTextColor="#95a5a6"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Nombre del Beneficiario *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={bankAccountForm.beneficiaryName}
+                  onChangeText={(text) => setBankAccountForm({ ...bankAccountForm, beneficiaryName: text })}
+                  placeholder="Ej: Mariam Store S.A. de C.V."
+                  placeholderTextColor="#95a5a6"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Número de Cuenta *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={bankAccountForm.accountNumber}
+                  onChangeText={(text) => setBankAccountForm({ ...bankAccountForm, accountNumber: text })}
+                  placeholder="Ej: 4169 1601 0000 0000"
+                  placeholderTextColor="#95a5a6"
+                  keyboardType="numeric"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>CLABE (opcional)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={bankAccountForm.clabe}
+                  onChangeText={(text) => setBankAccountForm({ ...bankAccountForm, clabe: text })}
+                  placeholder="Ej: 137 110 0000 0000 0000"
+                  placeholderTextColor="#95a5a6"
+                  keyboardType="numeric"
+                />
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Concepto o Referencia (opcional)</Text>
+                <TextInput
+                  style={styles.messageInput}
+                  value={bankAccountForm.concept}
+                  onChangeText={(text) => setBankAccountForm({ ...bankAccountForm, concept: text })}
+                  placeholder="Ej: Efectivo Express - [Folio]"
+                  placeholderTextColor="#95a5a6"
+                  multiline
+                  numberOfLines={2}
+                />
+              </View>
+
+              <View style={styles.modalActions}>
+                <TouchableOpacity
+                  style={styles.modalCancelButton}
+                  onPress={() => {
+                    setShowBankAccountModal(false);
+                    setEditingBankAccount(null);
+                    setBankAccountForm({
+                      beneficiaryName: '',
+                      accountNumber: '',
+                      clabe: '',
+                      concept: '',
+                      bankName: '',
+                    });
+                  }}
+                >
+                  <Text style={styles.modalCancelText}>Cancelar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.modalConfirmButton, savingBankAccount && styles.modalConfirmButtonDisabled]}
+                  onPress={async () => {
+                    if (!bankAccountForm.beneficiaryName.trim() || !bankAccountForm.accountNumber.trim() || !bankAccountForm.bankName.trim()) {
+                      Alert.alert('Error', 'Completa los campos obligatorios (Banco, Beneficiario y Número de Cuenta)');
+                      return;
+                    }
+
+                    try {
+                      setSavingBankAccount(true);
+                      if (editingBankAccount) {
+                        const updated = await updateBankAccount(editingBankAccount.id, {
+                          beneficiaryName: bankAccountForm.beneficiaryName.trim(),
+                          accountNumber: bankAccountForm.accountNumber.trim(),
+                          clabe: bankAccountForm.clabe.trim() || undefined,
+                          concept: bankAccountForm.concept.trim() || undefined,
+                          bankName: bankAccountForm.bankName.trim(),
+                        });
+                        setBankAccounts(bankAccounts.map(a => a.id === updated.id ? updated : a));
+                        Alert.alert('Éxito', 'Cuenta actualizada exitosamente');
+                      } else {
+                        const newAccount = await createBankAccount({
+                          beneficiaryName: bankAccountForm.beneficiaryName.trim(),
+                          accountNumber: bankAccountForm.accountNumber.trim(),
+                          clabe: bankAccountForm.clabe.trim() || undefined,
+                          concept: bankAccountForm.concept.trim() || undefined,
+                          bankName: bankAccountForm.bankName.trim(),
+                        });
+                        setBankAccounts([...bankAccounts, newAccount]);
+                        Alert.alert('Éxito', 'Cuenta agregada exitosamente');
+                      }
+                      setShowBankAccountModal(false);
+                      setEditingBankAccount(null);
+                      setBankAccountForm({
+                        beneficiaryName: '',
+                        accountNumber: '',
+                        clabe: '',
+                        concept: '',
+                        bankName: '',
+                      });
+                    } catch (error: any) {
+                      Alert.alert('Error', error.response?.data?.error || 'No se pudo guardar la cuenta');
+                    } finally {
+                      setSavingBankAccount(false);
+                    }
+                  }}
+                  disabled={savingBankAccount}
+                >
+                  {savingBankAccount ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={styles.modalConfirmText}>
+                      {editingBankAccount ? 'Guardar Cambios' : 'Agregar'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -983,6 +1381,176 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: '#fff',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  addAccountButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: '#e8f4f8',
+    borderWidth: 1,
+    borderColor: '#0984e3',
+  },
+  addAccountButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0984e3',
+  },
+  emptyAccounts: {
+    alignItems: 'center',
+    padding: 40,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#e9ecef',
+    borderStyle: 'dashed',
+  },
+  emptyAccountsText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#636e72',
+    marginTop: 12,
+  },
+  emptyAccountsSubtext: {
+    fontSize: 14,
+    color: '#95a5a6',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  accountsList: {
+    gap: 12,
+    marginTop: 12,
+  },
+  accountCard: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+    position: 'relative',
+  },
+  accountCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  accountCardInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  accountCardTitle: {
+    flex: 1,
+  },
+  accountBankName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0984e3',
+    marginBottom: 4,
+  },
+  accountBeneficiary: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2d3436',
+  },
+  accountCardActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  editAccountButton: {
+    padding: 8,
+    borderRadius: 6,
+    backgroundColor: '#e8f4f8',
+  },
+  deleteAccountButton: {
+    padding: 8,
+    borderRadius: 6,
+    backgroundColor: '#fee',
+  },
+  accountDetails: {
+    gap: 8,
+  },
+  accountDetailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  accountDetailLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#636e72',
+    minWidth: 80,
+  },
+  accountDetailValue: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#2d3436',
+    flex: 1,
+    textAlign: 'right',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+  },
+  inactiveBadge: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    backgroundColor: '#fee',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  inactiveBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#e74c3c',
+  },
+  input: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 14,
+    color: '#2d3436',
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+  },
+  inputHint: {
+    fontSize: 12,
+    color: '#95a5a6',
+    marginTop: 4,
+    fontStyle: 'italic',
+  },
+  commissionInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  commissionInput: {
+    flex: 1,
+  },
+  percentSymbol: {
+    width: 40,
+    height: 48,
+    backgroundColor: '#e8f4f8',
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#0984e3',
+  },
+  percentSymbolText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#0984e3',
   },
 });
 

@@ -32,11 +32,11 @@ export interface CashExpressRequest {
 
 export interface CreateCashExpressData {
   amount: number;
-  senderName: string;
-  senderPhone: string;
-  recipientName: string;
-  recipientPhone: string;
-  relationship: string;
+  senderName?: string;
+  senderPhone?: string;
+  recipientName?: string;
+  recipientPhone?: string;
+  relationship?: string;
 }
 
 // Crear solicitud de efectivo express
@@ -98,6 +98,17 @@ export const updateRecipientData = async (
 };
 
 // Configuración de Efectivo Express
+export interface BankAccount {
+  id: number;
+  beneficiaryName: string;
+  accountNumber: string;
+  clabe?: string | null;
+  concept?: string | null;
+  bankName?: string | null;
+  displayOrder?: number;
+  isActive?: boolean;
+}
+
 export interface CashExpressConfig {
   id: number;
   serviceDays: number[]; // [1,2,3,4,5] = lunes a viernes
@@ -107,6 +118,9 @@ export interface CashExpressConfig {
   nonWorkingDayMessage: string;
   availableBalance: number;
   dailyMinimumDeposit: number;
+  maxAmount: number;
+  commissionPercentage: number;
+  bankAccounts?: BankAccount[];
 }
 
 export interface BalanceHistory {
@@ -156,6 +170,47 @@ export const getCurrentBalance = async (): Promise<{ availableBalance: number; d
   return response.data;
 };
 
+// Obtener cuentas bancarias activas (público)
+export const getBankAccounts = async (): Promise<BankAccount[]> => {
+  const response = await api.get('/cash-express/bank-accounts');
+  return response.data;
+};
+
+// Crear cuenta bancaria (solo admin)
+export const createBankAccount = async (data: {
+  beneficiaryName: string;
+  accountNumber: string;
+  clabe?: string;
+  concept?: string;
+  bankName?: string;
+  displayOrder?: number;
+}): Promise<BankAccount> => {
+  const response = await api.post('/cash-express/bank-accounts', data);
+  return response.data;
+};
+
+// Actualizar cuenta bancaria (solo admin)
+export const updateBankAccount = async (
+  id: number,
+  data: {
+    beneficiaryName?: string;
+    accountNumber?: string;
+    clabe?: string;
+    concept?: string;
+    bankName?: string;
+    displayOrder?: number;
+    isActive?: boolean;
+  }
+): Promise<BankAccount> => {
+  const response = await api.put(`/cash-express/bank-accounts/${id}`, data);
+  return response.data;
+};
+
+// Eliminar cuenta bancaria (solo admin)
+export const deleteBankAccount = async (id: number): Promise<void> => {
+  await api.delete(`/cash-express/bank-accounts/${id}`);
+};
+
 // Agregar abono de saldo (solo admin)
 export const addBalance = async (amount: number, description?: string): Promise<{
   message: string;
@@ -181,4 +236,3 @@ export const getBalanceHistory = async (limit = 50, offset = 0): Promise<{
   });
   return response.data;
 };
-

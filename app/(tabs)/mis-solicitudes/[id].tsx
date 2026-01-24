@@ -12,20 +12,24 @@ import {
   Image,
   Platform,
   TextInput,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import * as Linking from 'expo-linking';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { 
   getCashExpressRequestById, 
   uploadDepositReceipt, 
   confirmDepositReceipt, 
   updateRecipientData,
-  CashExpressRequest 
+  CashExpressRequest,
+  getBankAccounts,
+  BankAccount,
 } from '@/services/cashExpressApi';
 import { uploadImageToCloudinary } from '@/services/cloudinaryApi';
-import { STATUS_COLORS, STATUS_LABELS, STATUS_ICONS, BANK_ACCOUNTS } from '@/constants/cashExpress';
+import { STATUS_COLORS, STATUS_LABELS, STATUS_ICONS } from '@/constants/cashExpress';
 import { formatDate, formatPrice } from '@/utils/formatters';
 
 export default function CashExpressDetailScreen() {
@@ -44,6 +48,8 @@ export default function CashExpressDetailScreen() {
   const [relationship, setRelationship] = useState('');
   const [editingRecipientData, setEditingRecipientData] = useState(false);
   const [savingRecipientData, setSavingRecipientData] = useState(false);
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [showContactModal, setShowContactModal] = useState(false);
 
   const loadRequest = useCallback(async () => {
     if (!id) return;
@@ -61,6 +67,9 @@ export default function CashExpressDetailScreen() {
       setRelationship(requestData.relationship || '');
       // Si hay datos guardados, no mostrar el formulario por defecto
       setEditingRecipientData(false);
+      
+      // Cargar cuentas bancarias
+      loadBankAccounts();
     } catch (error: any) {
       console.error('Error cargando solicitud:', error);
       if (error.response?.status === 404) {
@@ -71,6 +80,15 @@ export default function CashExpressDetailScreen() {
       setRefreshing(false);
     }
   }, [id]);
+
+  const loadBankAccounts = async () => {
+    try {
+      const accounts = await getBankAccounts();
+      setBankAccounts(accounts);
+    } catch (error) {
+      console.error('Error cargando cuentas bancarias:', error);
+    }
+  };
 
   const handleSaveRecipientData = async () => {
     if (!senderName.trim() || !senderPhone.trim() || !recipientName.trim() || !recipientPhone.trim() || !relationship.trim()) {
@@ -651,18 +669,50 @@ export default function CashExpressDetailScreen() {
         {request.status === 'PENDIENTE' && (
           <View style={styles.bankAccountsCard}>
             <Text style={styles.bankAccountsTitle}>💳 Cuentas para Depósito</Text>
-            <View style={styles.bankAccountItem}>
-              <Text style={styles.bankAccountName}>{BANK_ACCOUNTS.bancoppel.name}</Text>
-              <Text style={styles.bankAccountDetail} selectable>
-                {BANK_ACCOUNTS.bancoppel.account} | CLABE: {BANK_ACCOUNTS.bancoppel.clabe}
-              </Text>
-            </View>
-            <View style={styles.bankAccountItem}>
-              <Text style={styles.bankAccountName}>{BANK_ACCOUNTS.bancoAzteca.name}</Text>
-              <Text style={styles.bankAccountDetail} selectable>
-                {BANK_ACCOUNTS.bancoAzteca.account} | CLABE: {BANK_ACCOUNTS.bancoAzteca.clabe}
-              </Text>
-            </View>
+            {bankAccounts.length === 0 ? (
+              <View style={styles.noAccountsCard}>
+                <IconSymbol name="creditcard" size={32} color="#bdc3c7" />
+                <Text style={styles.noAccountsText}>
+                  No hay cuentas configuradas. Contacta al administrador.
+                </Text>
+                <TouchableOpacity
+                  style={styles.contactButton}
+                  onPress={() => setShowContactModal(true)}
+                >
+                  <IconSymbol name="envelope.fill" size={18} color="#0984e3" />
+                  <Text style={styles.contactButtonText}>Ver Datos de Contacto</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              bankAccounts.map((account, index) => (
+                <View key={account.id} style={styles.bankAccountItem}>
+                  <View style={styles.bankAccountItemHeader}>
+                    <IconSymbol 
+                      name="creditcard.fill" 
+                      size={20} 
+                      color={index % 2 === 0 ? "#0984e3" : "#e74c3c"} 
+                    />
+                    <Text style={styles.bankAccountName}>
+                      {account.bankName || 'Banco'}
+                    </Text>
+                  </View>
+                  {account.beneficiaryName && (
+                    <Text style={styles.bankAccountBeneficiary}>
+                      Beneficiario: {account.beneficiaryName}
+                    </Text>
+                  )}
+                  <Text style={styles.bankAccountDetail} selectable>
+                    {account.accountNumber}
+                    {account.clabe && ` | CLABE: ${account.clabe}`}
+                  </Text>
+                  {account.concept && (
+                    <Text style={styles.bankAccountConcept}>
+                      Concepto: {account.concept}
+                    </Text>
+                  )}
+                </View>
+              ))
+            )}
           </View>
         )}
 
@@ -867,6 +917,66 @@ export default function CashExpressDetailScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* Modal de Contacto del Administrador */}
+      <Modal
+        visible={showContactModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowContactModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>📞 Datos de Contacto</Text>
+              <TouchableOpacity
+                onPress={() => setShowContactModal(false)}
+                style={styles.modalCloseButton}
+              >
+                <IconSymbol name="xmark.circle.fill" size={24} color="#95a5a6" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.contactModalBody}>
+              <Text style={styles.contactModalDescription}>
+                Para cualquier duda o consulta, puedes contactarnos a través de:
+              </Text>
+
+              <TouchableOpacity
+                style={styles.contactItem}
+                onPress={() => {
+                  Linking.openURL('mailto:minisuper.curiel@gmail.com?subject=Consulta Efectivo Express');
+                }}
+              >
+                <View style={styles.contactItemIcon}>
+                  <IconSymbol name="envelope.fill" size={24} color="#0984e3" />
+                </View>
+                <View style={styles.contactItemContent}>
+                  <Text style={styles.contactItemLabel}>Correo Electrónico</Text>
+                  <Text style={styles.contactItemValue}>minisuper.curiel@gmail.com</Text>
+                </View>
+                <IconSymbol name="chevron.right" size={20} color="#95a5a6" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.contactItem}
+                onPress={() => {
+                  Linking.openURL('https://www.facebook.com/minisuper.curiel');
+                }}
+              >
+                <View style={styles.contactItemIcon}>
+                  <IconSymbol name="link" size={24} color="#1877f2" />
+                </View>
+                <View style={styles.contactItemContent}>
+                  <Text style={styles.contactItemLabel}>Facebook</Text>
+                  <Text style={styles.contactItemValue}>MiniSuper Curiel</Text>
+                </View>
+                <IconSymbol name="chevron.right" size={20} color="#95a5a6" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1103,6 +1213,126 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#0984e3',
   },
+  bankAccountItemHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  bankAccountBeneficiary: {
+    fontSize: 12,
+    color: '#636e72',
+    marginBottom: 6,
+    fontWeight: '600',
+  },
+  bankAccountConcept: {
+    fontSize: 12,
+    color: '#636e72',
+    marginTop: 6,
+    fontStyle: 'italic',
+  },
+  noAccountsCard: {
+    alignItems: 'center',
+    padding: 24,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#e9ecef',
+    borderStyle: 'dashed',
+  },
+  noAccountsText: {
+    fontSize: 14,
+    color: '#636e72',
+    marginTop: 12,
+    textAlign: 'center',
+  },
+  contactButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    backgroundColor: '#0984e3',
+    borderRadius: 8,
+  },
+  contactButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingTop: 20,
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e9ecef',
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#2d3436',
+  },
+  modalCloseButton: {
+    padding: 4,
+  },
+  contactModalBody: {
+    padding: 20,
+  },
+  contactModalDescription: {
+    fontSize: 14,
+    color: '#636e72',
+    marginBottom: 20,
+    lineHeight: 20,
+  },
+  contactItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+  },
+  contactItemIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#e8f4f8',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  contactItemContent: {
+    flex: 1,
+  },
+  contactItemLabel: {
+    fontSize: 12,
+    color: '#636e72',
+    marginBottom: 4,
+    fontWeight: '600',
+  },
+  contactItemValue: {
+    fontSize: 16,
+    color: '#2d3436',
+    fontWeight: '500',
+  },
   infoCard: {
     flexDirection: 'row',
     backgroundColor: '#e8f4f8',
@@ -1152,6 +1382,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e74c3c',
     gap: 8,
+  },
+  rejectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
   },
   rejectionTitle: {
     fontSize: 16,
