@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -17,24 +17,16 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { SideMenu } from '@/components/side-menu';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'expo-router';
-import { createCashExpressRequest, CashExpressRequest } from '@/services/cashExpressApi';
-
-const MAX_AMOUNT = 1000;
-const COMMISSION = 65;
-
-// Números de cuenta bancaria (dummy)
-const BANK_ACCOUNTS = {
-  bancoppel: {
-    name: 'BanCoppel',
-    account: '4169 1601 0000 0000',
-    clabe: '137 110 0000 0000 0000',
-  },
-  bancoAzteca: {
-    name: 'Banco Azteca',
-    account: '1234 5678 9012 3456',
-    clabe: '127 180 0000 0000 0000',
-  },
-};
+import { 
+  createCashExpressRequest, 
+  CashExpressRequest, 
+  getCashExpressConfig, 
+  CashExpressConfig,
+  getSuggestedAvailability,
+  SuggestedAvailability,
+} from '@/services/cashExpressApi';
+import { MAX_AMOUNT, COMMISSION, BANK_ACCOUNTS } from '@/constants/cashExpress';
+import { formatPrice } from '@/utils/formatters';
 
 export default function EfectivoExpressScreen() {
   const router = useRouter();
@@ -50,13 +42,127 @@ export default function EfectivoExpressScreen() {
   const [createdRequest, setCreatedRequest] = useState<CashExpressRequest | null>(null);
   const [showBankAccounts, setShowBankAccounts] = useState(false);
   const [showHowItWorks, setShowHowItWorks] = useState(false);
+  const [config, setConfig] = useState<CashExpressConfig | null>(null);
+  const [suggestedAvailability, setSuggestedAvailability] = useState<SuggestedAvailability | null>(null);
+  const [loadingSuggestion, setLoadingSuggestion] = useState(false);
 
   // Calcular total a depositar
   const amountNum = parseFloat(amount) || 0;
   const totalToDeposit = amountNum + COMMISSION;
   const isValidAmount = amountNum > 0 && amountNum <= MAX_AMOUNT;
-  const isFormValid = isValidAmount && senderName.trim() && senderPhone.trim() && 
-                     recipientName.trim() && recipientPhone.trim() && relationship.trim();
+  // Solo validar el monto, los datos del remitente y destinatario se pedirán después
+  const isFormValid = isValidAmount;
+
+  // Cargar configuración al montar el componente
+  useEffect(() => {
+    loadConfig();
+  }, []);
+
+  const loadConfig = async () => {
+    try {
+      const data = await getCashExpressConfig();
+      setConfig(data);
+    } catch (error) {
+      console.error('Error cargando configuración:', error);
+      // Si falla, usar valores por defecto
+      setConfig({
+        id: 0,
+        serviceDays: [1, 2, 3, 4, 5],
+        startTime: '09:00',
+        endTime: '20:00',
+        holidays: [],
+        nonWorkingDayMessage: 'Tu solicitud será procesada el próximo día hábil.',
+        availableBalance: 0,
+        dailyMinimumDeposit: 500,
+      });
+    }
+  };
+
+  // Cargar fecha estimada de entrega después de crear la solicitud
+  useEffect(() => {
+    const loadEstimatedDate = async () => {
+      if (createdRequest && createdRequest.amount) {
+        try {
+          setLoadingSuggestion(true);
+          const suggestion = await getSuggestedAvailability(createdRequest.amount);
+          setSuggestedAvailability(suggestion);
+        } catch (error) {
+          console.error('Error cargando fecha estimada:', error);
+          setSuggestedAvailability(null);
+        } finally {
+          setLoadingSuggestion(false);
+        }
+      }
+    };
+
+    if (createdRequest) {
+      loadEstimatedDate();
+    }
+  }, [createdRequest]);
+
+  // Validar si el servicio está disponible
+  const isServiceAvailable = (): { available: boolean; message: string } => {
+    if (!config) {
+      return { available: true, message: '' };
+    }
+
+    const now = new Date();
+    const currentDay = now.getDay(); // 0 = domingo, 1 = lunes, ..., 6 = sábado
+    const currentTime = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+    const todayDate = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}-${now.getDate().toString().padStart(2, '0')}`;
+
+    // Verificar si es día festivo
+    if (config.holidays.includes(todayDate)) {
+      return {
+        available: false,
+        message: config.nonWorkingDayMessage || 'El servicio no está disponible hoy por ser día festivo.',
+      };
+    }
+
+    // Verificar si es día de servicio
+    if (!config.serviceDays.includes(currentDay)) {
+      // Calcular próximo día hábil
+      let nextWorkingDay = new Date(now);
+      let daysToAdd = 1;
+      while (daysToAdd <= 7) {
+        nextWorkingDay = new Date(now);
+        nextWorkingDay.setDate(now.getDate() + daysToAdd);
+        const nextDay = nextWorkingDay.getDay();
+        const nextDate = `${nextWorkingDay.getFullYear()}-${(nextWorkingDay.getMonth() + 1).toString().padStart(2, '0')}-${nextWorkingDay.getDate().toString().padStart(2, '0')}`;
+        
+        if (config.serviceDays.includes(nextDay) && !config.holidays.includes(nextDate)) {
+          const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+          return {
+            available: false,
+            message: `El servicio no está disponible los fines de semana. Tu solicitud será procesada el próximo ${dayNames[nextDay]}.`,
+          };
+        }
+        daysToAdd++;
+      }
+      return {
+        available: false,
+        message: config.nonWorkingDayMessage || 'Tu solicitud será procesada el próximo día hábil.',
+      };
+    }
+
+    // Verificar horario
+    const [startHour, startMin] = config.startTime.split(':').map(Number);
+    const [endHour, endMin] = config.endTime.split(':').map(Number);
+    const [currentHour, currentMin] = currentTime.split(':').map(Number);
+    
+    const startMinutes = startHour * 60 + startMin;
+    const endMinutes = endHour * 60 + endMin;
+    const currentMinutes = currentHour * 60 + currentMin;
+
+    if (currentMinutes < startMinutes || currentMinutes >= endMinutes) {
+      return {
+        available: false,
+        message: `El servicio está disponible de ${config.startTime} a ${config.endTime}. Tu solicitud será procesada en el próximo horario de servicio.`,
+      };
+    }
+
+    return { available: true, message: '' };
+  };
 
   const handleAmountChange = (text: string) => {
     // Solo permitir números y un punto decimal
@@ -97,17 +203,23 @@ export default function EfectivoExpressScreen() {
       return;
     }
 
+    // Validar disponibilidad del servicio
+    const availability = isServiceAvailable();
+    if (!availability.available) {
+      Alert.alert(
+        'Servicio no disponible',
+        availability.message,
+        [{ text: 'Entendido' }]
+      );
+      return;
+    }
+
     Alert.alert(
       '📋 Resumen del Envío',
       `Monto a enviar: $${amountNum.toFixed(2)}\n` +
       `Comisión: $${COMMISSION.toFixed(2)}\n` +
       `Total a depositar: $${totalToDeposit.toFixed(2)}\n\n` +
-      `Remitente: ${senderName}\n` +
-      `Teléfono: ${senderPhone}\n\n` +
-      `Destinatario: ${recipientName}\n` +
-      `Teléfono: ${recipientPhone}\n` +
-      `Relación: ${relationship}\n\n` +
-      `Una vez validado el depósito, se entregará el dinero al destinatario.`,
+      `Los datos del remitente y destinatario se solicitarán después de validar el depósito.`,
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -117,11 +229,6 @@ export default function EfectivoExpressScreen() {
               setLoading(true);
               const response = await createCashExpressRequest({
                 amount: amountNum,
-                senderName,
-                senderPhone,
-                recipientName,
-                recipientPhone,
-                relationship,
               });
               
               // Guardar la solicitud creada y mostrar cuentas bancarias
@@ -130,11 +237,6 @@ export default function EfectivoExpressScreen() {
               
               // Limpiar formulario
               setAmount('');
-              setSenderName('');
-              setSenderPhone('');
-              setRecipientName('');
-              setRecipientPhone('');
-              setRelationship('');
             } catch (error: any) {
               Alert.alert(
                 'Error',
@@ -216,6 +318,7 @@ export default function EfectivoExpressScreen() {
               )}
             </View>
 
+
             {/* Botones rápidos */}
             <View style={styles.quickAmounts}>
               <Text style={styles.quickAmountLabel}>Cantidades rápidas:</Text>
@@ -260,89 +363,11 @@ export default function EfectivoExpressScreen() {
             )}
           </View>
 
-          {/* Datos del remitente */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>👤 Datos del Remitente</Text>
-            <Text style={styles.sectionSubtitle}>
-              Persona que realiza el depósito (fuera de Yuta)
-            </Text>
-            
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Nombre completo *</Text>
-              <TextInput
-                style={styles.input}
-                value={senderName}
-                onChangeText={setSenderName}
-                placeholder="Ej: Juan Pérez"
-                placeholderTextColor="#999"
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Teléfono *</Text>
-              <TextInput
-                style={styles.input}
-                value={senderPhone}
-                onChangeText={setSenderPhone}
-                placeholder="Ej: 9991234567"
-                placeholderTextColor="#999"
-                keyboardType="phone-pad"
-                maxLength={10}
-              />
-            </View>
-          </View>
-
-          {/* Datos del destinatario */}
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>📬 Datos del Destinatario</Text>
-            <Text style={styles.sectionSubtitle}>
-              Persona que recibirá el dinero (en Yuta)
-            </Text>
-            
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Nombre completo *</Text>
-              <TextInput
-                style={styles.input}
-                value={recipientName}
-                onChangeText={setRecipientName}
-                placeholder="Ej: María González"
-                placeholderTextColor="#999"
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Teléfono *</Text>
-              <TextInput
-                style={styles.input}
-                value={recipientPhone}
-                onChangeText={setRecipientPhone}
-                placeholder="Ej: 9991234567"
-                placeholderTextColor="#999"
-                keyboardType="phone-pad"
-                maxLength={10}
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Relación con el destinatario *</Text>
-              <TextInput
-                style={styles.input}
-                value={relationship}
-                onChangeText={setRelationship}
-                placeholder="Ej: Hermano, Madre, Hijo, etc."
-                placeholderTextColor="#999"
-              />
-            </View>
-          </View>
-
-          {/* Información de cuenta */}
-          <View style={styles.accountCard}>
-            <View style={styles.accountHeader}>
-              <IconSymbol name="creditcard.fill" size={24} color="#26de81" />
-              <Text style={styles.accountTitle}>Información para Depósito</Text>
-            </View>
-            <Text style={styles.accountText}>
-              Una vez completado el formulario, te proporcionaremos los datos de la cuenta donde realizar el depósito.
+          {/* Información importante - Simplificada */}
+          <View style={styles.infoCard}>
+            <IconSymbol name="info.circle.fill" size={20} color="#0984e3" />
+            <Text style={styles.infoCardText}>
+              Los datos del remitente y destinatario se solicitarán después de subir el comprobante de depósito.
             </Text>
           </View>
 
@@ -356,16 +381,10 @@ export default function EfectivoExpressScreen() {
               <ActivityIndicator color="#fff" />
             ) : (
               <Text style={styles.submitButtonText}>
-                Crear Solicitud de Envío
+                Crear Solicitud
               </Text>
             )}
           </TouchableOpacity>
-
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>
-              💡 Recuerda: El dinero se entregará solo después de validar el depósito.
-            </Text>
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -511,6 +530,44 @@ export default function EfectivoExpressScreen() {
                   <Text style={styles.requestInfoText}>
                     Total a depositar: ${createdRequest.totalToDeposit.toFixed(2)}
                   </Text>
+                </View>
+              )}
+
+              {/* Fecha Estimada de Entrega */}
+              {createdRequest && (
+                <View style={styles.estimatedDeliveryCard}>
+                  {loadingSuggestion ? (
+                    <View style={styles.estimatedDeliveryLoading}>
+                      <ActivityIndicator size="small" color="#0984e3" />
+                      <Text style={styles.estimatedDeliveryLoadingText}>Calculando fecha estimada...</Text>
+                    </View>
+                  ) : suggestedAvailability ? (
+                    <>
+                      <View style={styles.estimatedDeliveryHeader}>
+                        <IconSymbol 
+                          name={suggestedAvailability.isAvailableNow ? "checkmark.circle.fill" : "clock.fill"} 
+                          size={20} 
+                          color={suggestedAvailability.isAvailableNow ? "#27ae60" : "#0984e3"} 
+                        />
+                        <Text style={[
+                          styles.estimatedDeliveryTitle,
+                          suggestedAvailability.isAvailableNow && styles.estimatedDeliveryTitleAvailable,
+                        ]}>
+                          {suggestedAvailability.isAvailableNow 
+                            ? 'Entrega Inmediata' 
+                            : 'Fecha Estimada de Entrega'}
+                        </Text>
+                      </View>
+                      <Text style={styles.estimatedDeliveryDate}>
+                        {suggestedAvailability.isAvailableNow 
+                          ? 'Una vez validado el depósito'
+                          : suggestedAvailability.formattedDate}
+                      </Text>
+                      <Text style={styles.estimatedDeliveryNote}>
+                        ⚠️ Esta fecha puede variar según factores del proceso de validación del depósito.
+                      </Text>
+                    </>
+                  ) : null}
                 </View>
               )}
 
@@ -918,6 +975,92 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
+  infoCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#e8f4f8',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    gap: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: '#0984e3',
+  },
+  infoCardText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#2d3436',
+    lineHeight: 20,
+  },
+  availabilityCard: {
+    backgroundColor: '#f0f7ff',
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 12,
+    borderWidth: 2,
+    borderColor: '#0984e3',
+  },
+  availabilityLoading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  availabilityLoadingText: {
+    fontSize: 14,
+    color: '#636e72',
+  },
+  availabilityHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  availabilityTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#0984e3',
+    letterSpacing: 0.3,
+  },
+  availabilityTitleAvailable: {
+    color: '#27ae60',
+  },
+  availabilityMessage: {
+    fontSize: 14,
+    color: '#2d3436',
+    lineHeight: 22,
+    marginTop: 12,
+    marginBottom: 8,
+    fontWeight: '500',
+  },
+  availabilityMetrics: {
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    padding: 12,
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  metricItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  metricText: {
+    fontSize: 13,
+    color: '#636e72',
+    fontWeight: '500',
+  },
+  availabilityNote: {
+    fontSize: 12,
+    color: '#636e72',
+    fontStyle: 'italic',
+    marginTop: 8,
+    lineHeight: 16,
+    backgroundColor: '#fff',
+    padding: 10,
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#0984e3',
+  },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
@@ -970,6 +1113,60 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#2d3436',
     fontWeight: '600',
+  },
+  estimatedDeliveryCard: {
+    backgroundColor: '#f0f7ff',
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 16,
+    marginBottom: 16,
+    marginHorizontal: 16,
+    borderWidth: 2,
+    borderColor: '#0984e3',
+  },
+  estimatedDeliveryLoading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    justifyContent: 'center',
+    padding: 8,
+  },
+  estimatedDeliveryLoadingText: {
+    fontSize: 14,
+    color: '#636e72',
+  },
+  estimatedDeliveryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  estimatedDeliveryTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0984e3',
+  },
+  estimatedDeliveryTitleAvailable: {
+    color: '#27ae60',
+  },
+  estimatedDeliveryDate: {
+    fontSize: 15,
+    color: '#2d3436',
+    fontWeight: '600',
+    marginBottom: 8,
+    marginLeft: 28,
+  },
+  estimatedDeliveryNote: {
+    fontSize: 12,
+    color: '#636e72',
+    fontStyle: 'italic',
+    marginTop: 8,
+    lineHeight: 16,
+    backgroundColor: '#fff',
+    padding: 10,
+    borderRadius: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#f39c12',
   },
   bankAccountsSection: {
     padding: 16,

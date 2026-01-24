@@ -24,33 +24,8 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { getCashExpressRequestById, CashExpressRequest, uploadSignedReceipt } from '@/services/cashExpressApi';
 import { uploadImageToCloudinary } from '@/services/cloudinaryApi';
 import api from '@/app/api/api';
-
-const STATUS_COLORS: Record<string, string> = {
-  PENDIENTE: '#f39c12',
-  EN_ESPERA_CONFIRMACION: '#3498db',
-  REBOTADO: '#e74c3c',
-  DEPOSITO_VALIDADO: '#2ecc71',
-  ENTREGADO: '#27ae60',
-  CANCELADO: '#95a5a6',
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  PENDIENTE: 'Pendiente de Depósito',
-  EN_ESPERA_CONFIRMACION: 'En Espera de Confirmación',
-  REBOTADO: 'Rechazado',
-  DEPOSITO_VALIDADO: 'Depósito Validado',
-  ENTREGADO: 'Entregado',
-  CANCELADO: 'Cancelado',
-};
-
-const STATUS_ICONS: Record<string, string> = {
-  PENDIENTE: 'clock.fill',
-  EN_ESPERA_CONFIRMACION: 'hourglass',
-  REBOTADO: 'xmark.circle.fill',
-  DEPOSITO_VALIDADO: 'checkmark.circle.fill',
-  ENTREGADO: 'checkmark.seal.fill',
-  CANCELADO: 'xmark.circle.fill',
-};
+import { STATUS_COLORS, STATUS_LABELS, STATUS_ICONS } from '@/constants/cashExpress';
+import { formatDate, formatPrice } from '@/utils/formatters';
 
 export default function AdminCashExpressDetailScreen() {
   const router = useRouter();
@@ -142,6 +117,12 @@ export default function AdminCashExpressDetailScreen() {
 
   const handleValidate = () => {
     if (!request) return;
+    // Inicializar con la fecha estimada si existe, sino usar fecha actual
+    if (request.estimatedDeliveryDate) {
+      setAvailableDateTime(new Date(request.estimatedDeliveryDate));
+    } else {
+      setAvailableDateTime(new Date());
+    }
     setValidateModalVisible(true);
   };
 

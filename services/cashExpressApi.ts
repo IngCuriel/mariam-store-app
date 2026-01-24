@@ -16,6 +16,7 @@ export interface CashExpressRequest {
   depositReceipt: string | null;
   receiptSentAt: string | null;
   depositValidatedAt: string | null;
+  estimatedDeliveryDate: string | null;
   availableFrom: string | null;
   deliveredAt: string | null;
   signedReceipt: string | null;
@@ -78,5 +79,106 @@ export const uploadSignedReceipt = async (id: string | number, signedReceiptUrl:
   const requestId = typeof id === 'string' ? id : id.toString();
   const response = await api.patch(`/cash-express/${requestId}/signed-receipt`, { signedReceipt: signedReceiptUrl });
   return response.data.request;
+};
+
+// Actualizar datos del remitente y destinatario (solo cuando el depósito está validado)
+export const updateRecipientData = async (
+  id: string | number,
+  data: {
+    senderName: string;
+    senderPhone: string;
+    recipientName: string;
+    recipientPhone: string;
+    relationship: string;
+  }
+): Promise<CashExpressRequest> => {
+  const requestId = typeof id === 'string' ? id : id.toString();
+  const response = await api.patch(`/cash-express/${requestId}/recipient-data`, data);
+  return response.data.request;
+};
+
+// Configuración de Efectivo Express
+export interface CashExpressConfig {
+  id: number;
+  serviceDays: number[]; // [1,2,3,4,5] = lunes a viernes
+  startTime: string; // "09:00"
+  endTime: string; // "20:00"
+  holidays: string[]; // ["2024-12-25", "2025-01-01"]
+  nonWorkingDayMessage: string;
+  availableBalance: number;
+  dailyMinimumDeposit: number;
+}
+
+export interface BalanceHistory {
+  id: number;
+  amount: number;
+  description: string | null;
+  previousBalance: number;
+  newBalance: number;
+  userId: number | null;
+  createdAt: string;
+  user?: {
+    id: number;
+    name: string;
+    email: string;
+  };
+}
+
+export interface SuggestedAvailability {
+  estimatedDeliveryDate: string;
+  isAvailableNow: boolean;
+  pendingRequests: number;
+  message: string;
+  formattedDate: string;
+}
+
+export const getCashExpressConfig = async (): Promise<CashExpressConfig> => {
+  const response = await api.get('/cash-express/config/get');
+  return response.data;
+};
+
+export const updateCashExpressConfig = async (config: Partial<CashExpressConfig>): Promise<CashExpressConfig> => {
+  const response = await api.put('/cash-express/config/update', config);
+  return response.data.config;
+};
+
+// Obtener fecha de disponibilidad sugerida
+export const getSuggestedAvailability = async (amount: number): Promise<SuggestedAvailability> => {
+  const response = await api.get('/cash-express/availability/suggested', {
+    params: { amount },
+  });
+  return response.data;
+};
+
+// Obtener saldo actual
+export const getCurrentBalance = async (): Promise<{ availableBalance: number; dailyMinimumDeposit: number }> => {
+  const response = await api.get('/cash-express/balance/current');
+  return response.data;
+};
+
+// Agregar abono de saldo (solo admin)
+export const addBalance = async (amount: number, description?: string): Promise<{
+  message: string;
+  balance: {
+    previousBalance: number;
+    amount: number;
+    newBalance: number;
+  };
+}> => {
+  const response = await api.post('/cash-express/balance/add', { amount, description });
+  return response.data;
+};
+
+// Obtener historial de saldo (solo admin)
+export const getBalanceHistory = async (limit = 50, offset = 0): Promise<{
+  history: BalanceHistory[];
+  total: number;
+  limit: number;
+  offset: number;
+}> => {
+  const response = await api.get('/cash-express/balance/history', {
+    params: { limit, offset },
+  });
+  return response.data;
 };
 

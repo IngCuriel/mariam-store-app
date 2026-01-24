@@ -27,6 +27,7 @@ export default function RegisterScreen() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const handleRegister = async () => {
     if (!name.trim() || !email.trim() || !password.trim()) {
@@ -41,6 +42,11 @@ export default function RegisterScreen() {
 
     if (password !== confirmPassword) {
       Alert.alert('Error', 'Las contraseñas no coinciden');
+      return;
+    }
+
+    if (!acceptedTerms) {
+      Alert.alert('Error', 'Debes aceptar los términos y condiciones para continuar');
       return;
     }
 
@@ -188,10 +194,33 @@ export default function RegisterScreen() {
               </View>
             </View>
 
+            <View style={styles.termsContainer}>
+              <TouchableOpacity
+                style={styles.checkboxContainer}
+                onPress={() => setAcceptedTerms(!acceptedTerms)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.checkbox, acceptedTerms && styles.checkboxChecked]}>
+                  {acceptedTerms && (
+                    <IconSymbol name="checkmark" size={16} color="#fff" />
+                  )}
+                </View>
+                <Text style={styles.termsText}>
+                  Acepto los{' '}
+                  <Text
+                    style={styles.termsLink}
+                    onPress={() => router.push('/(tabs)/terminos-condiciones')}
+                  >
+                    Términos y Condiciones
+                  </Text>
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             <TouchableOpacity
-              style={[styles.registerButton, loading && styles.registerButtonDisabled]}
+              style={[styles.registerButton, (loading || !acceptedTerms) && styles.registerButtonDisabled]}
               onPress={handleRegister}
-              disabled={loading}
+              disabled={loading || !acceptedTerms}
             >
               {loading ? (
                 <ActivityIndicator color="#fff" />
@@ -312,6 +341,41 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#0984e3',
     fontWeight: '600',
+  },
+  termsContainer: {
+    marginTop: 8,
+    marginBottom: 16,
+  },
+  checkboxContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#0984e3',
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  checkboxChecked: {
+    backgroundColor: '#0984e3',
+    borderColor: '#0984e3',
+  },
+  termsText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 20,
+    color: '#636e72',
+  },
+  termsLink: {
+    color: '#0984e3',
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
 });
 

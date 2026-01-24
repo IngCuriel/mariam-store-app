@@ -46,11 +46,14 @@ export const uploadImageToCloudinary = async (
     } as any);
     
     // Agregar parámetros
-    // IMPORTANTE: Cloudinary ignora resource_type=image cuando se usa el endpoint /image/upload
-    // Por lo tanto, NO lo enviamos en el FormData para evitar problemas de firma
+    // IMPORTANTE: Cloudinary requiere que TODOS los parámetros enviados en el FormData
+    // (excepto 'file') estén incluidos en la firma
+    // El orden de los parámetros en la firma debe ser alfabético
+    // api_key DEBE estar en la firma si se envía en el FormData
     formData.append('api_key', signatureData.api_key);
     formData.append('folder', signatureData.folder);
-    // Solo enviar resource_type si NO es 'image' (el valor por defecto)
+    // NO enviar resource_type si es 'image' (valor por defecto para /image/upload)
+    // Solo enviar si es diferente de 'image'
     if (signatureData.resource_type && signatureData.resource_type !== 'image') {
       formData.append('resource_type', signatureData.resource_type);
     }
@@ -78,8 +81,25 @@ export const uploadImageToCloudinary = async (
     });
 
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({ error: { message: 'Error desconocido' } }));
-      throw new Error(errorData.error?.message || `Error subiendo imagen: ${response.status}`);
+      const errorText = await response.text();
+      let errorData;
+      try {
+        errorData = JSON.parse(errorText);
+      } catch {
+        errorData = { error: { message: errorText || `Error ${response.status}` } };
+      }
+      
+      // Log detallado del error para debugging
+      if (__DEV__) {
+        console.error('❌ Cloudinary upload error:', {
+          status: response.status,
+          statusText: response.statusText,
+          error: errorData,
+          url: cloudinaryUrl,
+        });
+      }
+      
+      throw new Error(errorData.error?.message || `Error subiendo imagen: ${response.status} ${response.statusText}`);
     }
 
     const result = await response.json();
@@ -87,8 +107,12 @@ export const uploadImageToCloudinary = async (
     // Retornar URL segura de la imagen
     return result.secure_url;
   } catch (error: any) {
-    console.error('Error subiendo imagen a Cloudinary:', error);
-    throw error;
+    console.error('Error subiendo comprobante:', error);
+    // Re-lanzar el error con un mensaje más claro
+    if (error.message) {
+      throw error;
+    }
+    throw new Error('No se pudo subir la imagen. Por favor, intenta nuevamente.');
   }
 };
 

@@ -190,6 +190,19 @@ export default function PerfilScreen() {
         </View>
       </View>
 
+      {/* Enlaces Legales */}
+      <View style={styles.legalSection}>
+        <TouchableOpacity
+          style={styles.legalLink}
+          onPress={() => router.push('/(tabs)/terminos-condiciones')}
+          activeOpacity={0.7}
+        >
+          <IconSymbol name="doc.text.fill" size={18} color="#0984e3" />
+          <Text style={styles.legalLinkText}>Términos y Condiciones</Text>
+          <IconSymbol name="chevron.right" size={18} color="#95a5a6" />
+        </TouchableOpacity>
+      </View>
+
       {/* Botón de Cerrar Sesión */}
       <View style={styles.logoutSection}>
         <TouchableOpacity
@@ -376,8 +389,31 @@ const styles = StyleSheet.create({
     color: '#2ecc71',
     fontWeight: '600',
   },
-  logoutSection: {
+  legalSection: {
     marginTop: 32,
+    paddingHorizontal: 20,
+  },
+  legalLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    padding: 16,
+    borderRadius: 12,
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  legalLinkText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#2d3436',
+  },
+  logoutSection: {
+    marginTop: 16,
     paddingHorizontal: 20,
   },
   logoutButton: {

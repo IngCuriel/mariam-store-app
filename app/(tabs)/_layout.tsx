@@ -110,6 +110,12 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="terminos-condiciones"
+        options={{
+          href: null, // Ocultar de la barra de pestañas, solo accesible por enlaces
+        }}
+      />
+      <Tabs.Screen
         name="admin"
         options={{
           href: null, // Ocultar de la barra de pestañas

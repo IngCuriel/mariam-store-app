@@ -55,7 +55,9 @@ const MAPPING: Record<string, MaterialIconName> = {
   'exclamationmark.triangle.fill': 'warning',
   'checkmark.circle.fill': 'check-circle',
   'checkmark.seal.fill': 'verified',
+  'checkmark': 'check',
   'arrow.down.circle.fill': 'arrow-downward',
+  'arrow.up.circle.fill': 'arrow-upward',
   'arrow.forward.circle.fill': 'arrow-forward',
   'gearshape.fill': 'settings',
   'lock.fill': 'lock',
@@ -86,6 +88,7 @@ const MAPPING: Record<string, MaterialIconName> = {
   // Visualización
   'eye.fill': 'visibility',
   'eye': 'visibility',
+  'plus.circle.fill': 'add-circle',
 };
 
 /**

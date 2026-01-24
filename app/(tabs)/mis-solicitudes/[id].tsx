@@ -11,54 +11,22 @@ import {
   Alert,
   Image,
   Platform,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { getCashExpressRequestById, uploadDepositReceipt, confirmDepositReceipt, CashExpressRequest } from '@/services/cashExpressApi';
+import { 
+  getCashExpressRequestById, 
+  uploadDepositReceipt, 
+  confirmDepositReceipt, 
+  updateRecipientData,
+  CashExpressRequest 
+} from '@/services/cashExpressApi';
 import { uploadImageToCloudinary } from '@/services/cloudinaryApi';
-
-const STATUS_COLORS: Record<string, string> = {
-  PENDIENTE: '#f39c12',
-  EN_ESPERA_CONFIRMACION: '#3498db',
-  REBOTADO: '#e74c3c',
-  DEPOSITO_VALIDADO: '#2ecc71',
-  ENTREGADO: '#27ae60',
-  CANCELADO: '#95a5a6',
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  PENDIENTE: 'Pendiente de Depósito',
-  EN_ESPERA_CONFIRMACION: 'En Espera de Confirmación',
-  REBOTADO: 'Rechazado',
-  DEPOSITO_VALIDADO: 'Depósito Validado',
-  ENTREGADO: 'Entregado',
-  CANCELADO: 'Cancelado',
-};
-
-const STATUS_ICONS: Record<string, string> = {
-  PENDIENTE: 'clock.fill',
-  EN_ESPERA_CONFIRMACION: 'hourglass',
-  REBOTADO: 'xmark.circle.fill',
-  DEPOSITO_VALIDADO: 'checkmark.circle.fill',
-  ENTREGADO: 'checkmark.seal.fill',
-  CANCELADO: 'xmark.circle.fill',
-};
-
-// Números de cuenta bancaria (dummy)
-const BANK_ACCOUNTS = {
-  bancoppel: {
-    name: 'BanCoppel',
-    account: '4169 1601 0000 0000',
-    clabe: '137 110 0000 0000 0000',
-  },
-  bancoAzteca: {
-    name: 'Banco Azteca',
-    account: '1234 5678 9012 3456',
-    clabe: '127 180 0000 0000 0000',
-  },
-};
+import { STATUS_COLORS, STATUS_LABELS, STATUS_ICONS, BANK_ACCOUNTS } from '@/constants/cashExpress';
+import { formatDate, formatPrice } from '@/utils/formatters';
 
 export default function CashExpressDetailScreen() {
   const router = useRouter();
@@ -67,6 +35,15 @@ export default function CashExpressDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
+  
+  // Estados para el formulario de datos del remitente y destinatario
+  const [senderName, setSenderName] = useState('');
+  const [senderPhone, setSenderPhone] = useState('');
+  const [recipientName, setRecipientName] = useState('');
+  const [recipientPhone, setRecipientPhone] = useState('');
+  const [relationship, setRelationship] = useState('');
+  const [editingRecipientData, setEditingRecipientData] = useState(false);
+  const [savingRecipientData, setSavingRecipientData] = useState(false);
 
   const loadRequest = useCallback(async () => {
     if (!id) return;
@@ -75,6 +52,15 @@ export default function CashExpressDetailScreen() {
       setLoading(true);
       const requestData = await getCashExpressRequestById(id);
       setRequest(requestData);
+      
+      // Inicializar campos del formulario con los datos existentes (si hay)
+      setSenderName(requestData.senderName || '');
+      setSenderPhone(requestData.senderPhone || '');
+      setRecipientName(requestData.recipientName || '');
+      setRecipientPhone(requestData.recipientPhone || '');
+      setRelationship(requestData.relationship || '');
+      // Si hay datos guardados, no mostrar el formulario por defecto
+      setEditingRecipientData(false);
     } catch (error: any) {
       console.error('Error cargando solicitud:', error);
       if (error.response?.status === 404) {
@@ -85,6 +71,34 @@ export default function CashExpressDetailScreen() {
       setRefreshing(false);
     }
   }, [id]);
+
+  const handleSaveRecipientData = async () => {
+    if (!senderName.trim() || !senderPhone.trim() || !recipientName.trim() || !recipientPhone.trim() || !relationship.trim()) {
+      Alert.alert('Error', 'Por favor completa todos los campos');
+      return;
+    }
+
+    if (!id || !request) return;
+
+    try {
+      setSavingRecipientData(true);
+      const updatedRequest = await updateRecipientData(id, {
+        senderName: senderName.trim(),
+        senderPhone: senderPhone.trim(),
+        recipientName: recipientName.trim(),
+        recipientPhone: recipientPhone.trim(),
+        relationship: relationship.trim(),
+      });
+      setRequest(updatedRequest);
+      setEditingRecipientData(false); // Cerrar el formulario después de guardar
+      Alert.alert('Éxito', 'Datos guardados exitosamente');
+    } catch (error: any) {
+      console.error('Error guardando datos:', error);
+      Alert.alert('Error', error.response?.data?.error || 'No se pudieron guardar los datos');
+    } finally {
+      setSavingRecipientData(false);
+    }
+  };
 
   // Cargar cuando cambia el id
   useEffect(() => {
@@ -190,7 +204,7 @@ export default function CashExpressDetailScreen() {
         setRequest(updatedRequest);
         Alert.alert(
           '✅ Comprobante subido',
-          'Tu comprobante ha sido subido. Ahora puedes revisarlo y presionar "Enviar Comprobante" para enviarlo a revisión.'
+          'Tu comprobante ha sido subido. Por favor, completa los datos del remitente y destinatario antes de enviarlo a revisión.'
         );
       } catch (error: any) {
         console.error('Error subiendo comprobante:', error);
@@ -211,6 +225,43 @@ export default function CashExpressDetailScreen() {
     if (!request?.depositReceipt) {
       Alert.alert('Error', 'No hay comprobante para enviar. Por favor, sube un comprobante primero.');
       return;
+    }
+
+    // Verificar si los datos ya están guardados en el request
+    const hasSavedData = request.senderName && request.recipientName && request.senderPhone && request.recipientPhone && request.relationship;
+    
+    // Si no hay datos guardados, verificar los datos del estado local
+    if (!hasSavedData) {
+      if (!senderName.trim() || !senderPhone.trim() || !recipientName.trim() || !recipientPhone.trim() || !relationship.trim()) {
+        Alert.alert(
+          'Datos incompletos',
+          'Por favor, completa todos los datos del remitente y destinatario antes de enviar el comprobante a revisión.',
+          [{ text: 'Entendido' }]
+        );
+        return;
+      }
+
+      // Guardar los datos antes de confirmar
+      try {
+        setUploadingReceipt(true);
+        await updateRecipientData(id!, {
+          senderName: senderName.trim(),
+          senderPhone: senderPhone.trim(),
+          recipientName: recipientName.trim(),
+          recipientPhone: recipientPhone.trim(),
+          relationship: relationship.trim(),
+        });
+        // Recargar la solicitud para obtener los datos actualizados
+        await loadRequest();
+      } catch (error: any) {
+        console.error('Error guardando datos:', error);
+        Alert.alert(
+          'Error',
+          error.response?.data?.error || 'No se pudieron guardar los datos. Por favor, intenta nuevamente.'
+        );
+        setUploadingReceipt(false);
+        return;
+      }
     }
 
     // Confirmar antes de enviar
@@ -250,28 +301,6 @@ export default function CashExpressDetailScreen() {
     );
   };
 
-  const formatDate = (dateString: string) => {
-    try {
-      const date = new Date(dateString);
-      return date.toLocaleString('es-MX', {
-        timeZone: 'America/Mexico_City',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return dateString;
-    }
-  };
-
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('es-MX', {
-      style: 'currency',
-      currency: 'MXN',
-    }).format(price);
-  };
 
   if (loading) {
     return (
@@ -403,6 +432,40 @@ export default function CashExpressDetailScreen() {
           )}
         </View>
 
+        {/* Fecha Estimada de Entrega - Mientras no esté validada */}
+        {request.status !== 'DEPOSITO_VALIDADO' && request.status !== 'ENTREGADO' && request.status !== 'CANCELADO' && request.estimatedDeliveryDate && (
+          <View style={styles.estimatedCard}>
+            <View style={styles.estimatedCardHeader}>
+              <View style={styles.estimatedIconContainer}>
+                <IconSymbol name="clock.fill" size={32} color="#fff" />
+              </View>
+              <View style={styles.estimatedCardContent}>
+                <Text style={styles.estimatedCardTitle}>📅 Fecha Estimada de Entrega</Text>
+                <Text style={styles.estimatedCardSubtitle}>
+                  Fecha estimada basada en la capacidad operativa
+                </Text>
+              </View>
+            </View>
+            <View style={styles.estimatedDateContainer}>
+              <View style={styles.estimatedDateRow}>
+                <IconSymbol name="calendar" size={24} color="#3498db" />
+                <View style={styles.estimatedDateContent}>
+                  <Text style={styles.estimatedDateLabel}>Fecha estimada:</Text>
+                  <Text style={styles.estimatedDateValue}>
+                    {formatDate(request.estimatedDeliveryDate)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+            <View style={styles.estimatedMessageContainer}>
+              <IconSymbol name="info.circle.fill" size={18} color="#f39c12" />
+              <Text style={styles.estimatedMessage}>
+                Esta fecha es una estimación y puede variar según el proceso de validación del depósito.
+              </Text>
+            </View>
+          </View>
+        )}
+
         {/* Fecha de Disponibilidad - Sección Destacada */}
         {request.status === 'DEPOSITO_VALIDADO' && request.availableFrom && (
           <View style={styles.availableCard}>
@@ -428,11 +491,144 @@ export default function CashExpressDetailScreen() {
                 </View>
               </View>
             </View>
-            <View style={styles.availableMessageContainer}>
-              <IconSymbol name="info.circle.fill" size={18} color="#f39c12" />
-              <Text style={styles.availableMessage}>
-                Informa a {request.recipientName} que puede pasar a recoger el dinero en la fecha y hora indicada.
+            {request.recipientName ? (
+              <View style={styles.availableMessageContainer}>
+                <IconSymbol name="info.circle.fill" size={18} color="#f39c12" />
+                <Text style={styles.availableMessage}>
+                  Informa a {request.recipientName} que puede pasar a recoger el dinero apartir de la fecha y hora indicada.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.availableMessageContainer}>
+                <IconSymbol name="info.circle.fill" size={18} color="#f39c12" />
+                <Text style={styles.availableMessage}>
+                  Completa los datos del remitente y destinatario para continuar con la entrega.
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* Formulario para completar datos del remitente y destinatario */}
+        {/* Mostrar cuando hay comprobante subido y faltan datos (PENDIENTE, REBOTADO), cuando está validado y faltan datos, o cuando se está editando */}
+        {(((request.status === 'PENDIENTE' || request.status === 'REBOTADO') && request.depositReceipt && (!request.senderName || editingRecipientData)) ||
+         (request.status === 'DEPOSITO_VALIDADO' && !request.senderName)) && (
+          <View style={styles.recipientDataForm}>
+            <View style={styles.formHeader}>
+              <IconSymbol name="person.fill" size={24} color="#0984e3" />
+              <Text style={styles.formTitle}>
+                {request.status === 'DEPOSITO_VALIDADO' 
+                  ? 'Completar Datos de Entrega' 
+                  : 'Datos del Remitente y Destinatario'}
               </Text>
+            </View>
+            <Text style={styles.formDescription}>
+              {request.status === 'DEPOSITO_VALIDADO'
+                ? 'Por favor, proporciona los datos del remitente y destinatario para proceder con la entrega.'
+                : 'Completa los datos del remitente y destinatario antes de enviar el comprobante a revisión. Todos los campos son obligatorios.'}
+            </Text>
+
+            {/* Datos del Remitente */}
+            <View style={styles.formSection}>
+              <Text style={styles.formSectionTitle}>👤 Datos del Remitente</Text>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Nombre completo *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={senderName}
+                  onChangeText={setSenderName}
+                  placeholder="Ej: Juan Pérez"
+                  placeholderTextColor="#999"
+                />
+              </View>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Teléfono *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={senderPhone}
+                  onChangeText={setSenderPhone}
+                  placeholder="Ej: 9991234567"
+                  placeholderTextColor="#999"
+                  keyboardType="phone-pad"
+                  maxLength={10}
+                />
+              </View>
+            </View>
+
+            {/* Datos del Destinatario */}
+            <View style={styles.formSection}>
+              <Text style={styles.formSectionTitle}>📬 Datos del Destinatario</Text>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Nombre completo *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={recipientName}
+                  onChangeText={setRecipientName}
+                  placeholder="Ej: María González"
+                  placeholderTextColor="#999"
+                />
+              </View>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Teléfono *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={recipientPhone}
+                  onChangeText={setRecipientPhone}
+                  placeholder="Ej: 9991234567"
+                  placeholderTextColor="#999"
+                  keyboardType="phone-pad"
+                  maxLength={10}
+                />
+              </View>
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Relación con el destinatario *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={relationship}
+                  onChangeText={setRelationship}
+                  placeholder="Ej: Hermano, Madre, Hijo, etc."
+                  placeholderTextColor="#999"
+                />
+              </View>
+            </View>
+
+            <View style={styles.formActions}>
+              {editingRecipientData && (
+                <TouchableOpacity
+                  style={styles.cancelButton}
+                  onPress={() => {
+                    setEditingRecipientData(false);
+                    // Restaurar valores originales
+                    setSenderName(request.senderName || '');
+                    setSenderPhone(request.senderPhone || '');
+                    setRecipientName(request.recipientName || '');
+                    setRecipientPhone(request.recipientPhone || '');
+                    setRelationship(request.relationship || '');
+                  }}
+                  disabled={savingRecipientData}
+                >
+                  <Text style={styles.cancelButtonText}>Cancelar</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={[
+                  styles.saveButton, 
+                  (savingRecipientData || !senderName.trim() || !senderPhone.trim() || !recipientName.trim() || !recipientPhone.trim() || !relationship.trim()) && styles.saveButtonDisabled
+                ]}
+                onPress={handleSaveRecipientData}
+                disabled={savingRecipientData || !senderName.trim() || !senderPhone.trim() || !recipientName.trim() || !recipientPhone.trim() || !relationship.trim()}
+              >
+                {savingRecipientData ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <>
+                    <IconSymbol name="checkmark.circle.fill" size={20} color="#fff" />
+                    <Text style={styles.saveButtonText}>
+                      {request.status === 'DEPOSITO_VALIDADO' ? 'Guardar Datos' : 'Guardar Datos'}
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
             </View>
           </View>
         )}
@@ -451,29 +647,20 @@ export default function CashExpressDetailScreen() {
           </View>
         )}
 
-        {/* Cuentas Bancarias (si está pendiente o rebotada) */}
-        {(request.status === 'PENDIENTE' || request.status === 'REBOTADO') && (
+        {/* Cuentas Bancarias - Siempre mostrar cuando está pendiente */}
+        {request.status === 'PENDIENTE' && (
           <View style={styles.bankAccountsCard}>
-            <View style={styles.bankAccountsHeader}>
-              <IconSymbol name="creditcard.fill" size={20} color="#0984e3" />
-              <Text style={styles.bankAccountsTitle}>Cuentas para Depósito</Text>
-            </View>
+            <Text style={styles.bankAccountsTitle}>💳 Cuentas para Depósito</Text>
             <View style={styles.bankAccountItem}>
               <Text style={styles.bankAccountName}>{BANK_ACCOUNTS.bancoppel.name}</Text>
               <Text style={styles.bankAccountDetail} selectable>
-                Cuenta: {BANK_ACCOUNTS.bancoppel.account}
-              </Text>
-              <Text style={styles.bankAccountDetail} selectable>
-                CLABE: {BANK_ACCOUNTS.bancoppel.clabe}
+                {BANK_ACCOUNTS.bancoppel.account} | CLABE: {BANK_ACCOUNTS.bancoppel.clabe}
               </Text>
             </View>
             <View style={styles.bankAccountItem}>
               <Text style={styles.bankAccountName}>{BANK_ACCOUNTS.bancoAzteca.name}</Text>
               <Text style={styles.bankAccountDetail} selectable>
-                Cuenta: {BANK_ACCOUNTS.bancoAzteca.account}
-              </Text>
-              <Text style={styles.bankAccountDetail} selectable>
-                CLABE: {BANK_ACCOUNTS.bancoAzteca.clabe}
+                {BANK_ACCOUNTS.bancoAzteca.account} | CLABE: {BANK_ACCOUNTS.bancoAzteca.clabe}
               </Text>
             </View>
           </View>
@@ -493,8 +680,8 @@ export default function CashExpressDetailScreen() {
                 resizeMode="contain"
               />
             </View>
-            {/* Botones de acción: Reemplazar y Enviar Comprobante */}
-            {/* Solo mostrar botones cuando el estado permite modificar el comprobante */}
+            {/* Botón de acción: Reemplazar */}
+            {/* Solo mostrar cuando el estado permite modificar el comprobante */}
             {(request.status === 'PENDIENTE' || request.status === 'REBOTADO') && (
               <View style={styles.receiptActions}>
                 <TouchableOpacity
@@ -507,21 +694,7 @@ export default function CashExpressDetailScreen() {
                   ) : (
                     <>
                       <IconSymbol name="photo" size={18} color="#0984e3" />
-                      <Text style={styles.replaceReceiptText}>Reemplazar</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.confirmReceiptButton}
-                  onPress={handleConfirmReceipt}
-                  disabled={uploadingReceipt}
-                >
-                  {uploadingReceipt ? (
-                    <ActivityIndicator color="#fff" />
-                  ) : (
-                    <>
-                      <IconSymbol name="paperplane.fill" size={18} color="#fff" />
-                      <Text style={styles.confirmReceiptText}>Enviar Comprobante</Text>
+                      <Text style={styles.replaceReceiptText}>Reemplazar Comprobante</Text>
                     </>
                   )}
                 </TouchableOpacity>
@@ -548,82 +721,90 @@ export default function CashExpressDetailScreen() {
           </TouchableOpacity>
         )}
 
-        {/* Mensaje de estado */}
+        {/* Mensajes de estado - Consolidados y simplificados */}
         {request.status === 'EN_ESPERA_CONFIRMACION' && (
           <View style={styles.statusMessageCard}>
-            <IconSymbol name="hourglass" size={24} color="#3498db" />
-            <View style={styles.statusMessageContent}>
-              <Text style={styles.statusMessageTitle}>En Revisión</Text>
-              <Text style={styles.statusMessageText}>
-                Tu comprobante está siendo revisado por nuestro equipo. Te notificaremos cuando sea validado.
-              </Text>
-            </View>
+            <IconSymbol name="hourglass" size={20} color="#3498db" />
+            <Text style={styles.statusMessageText}>
+              Tu comprobante está en revisión. Te notificaremos cuando sea validado.
+            </Text>
           </View>
         )}
 
         {request.status === 'REBOTADO' && request.rejectionReason && (
           <View style={styles.rejectionCard}>
-            <View style={styles.rejectionHeader}>
-              <IconSymbol name="xmark.circle.fill" size={24} color="#e74c3c" />
-              <Text style={styles.rejectionTitle}>Solicitud Rechazada</Text>
-            </View>
+            <IconSymbol name="xmark.circle.fill" size={20} color="#e74c3c" />
+            <Text style={styles.rejectionTitle}>Solicitud Rechazada</Text>
             <Text style={styles.rejectionText}>{request.rejectionReason}</Text>
             <Text style={styles.rejectionSubtext}>
-              Por favor, sube un nuevo comprobante o corrige el problema indicado.
+              Sube un nuevo comprobante para continuar.
             </Text>
           </View>
         )}
 
-        {/* Datos del Remitente */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <IconSymbol name="person.fill" size={20} color="#0984e3" />
-            <Text style={styles.sectionTitle}>Datos del Remitente</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <IconSymbol name="person.circle.fill" size={20} color="#636e72" />
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Nombre</Text>
-              <Text style={styles.infoValue}>{request.senderName}</Text>
+        {/* Datos del Remitente y Destinatario - Solo mostrar si existen Y hay comprobante Y no se está editando */}
+        {(request.senderName || request.recipientName) && request.depositReceipt && !editingRecipientData && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeaderWithButton}>
+              <Text style={styles.sectionTitle}>Datos de Entrega</Text>
+              {/* Botón para editar datos cuando el estado lo permite */}
+              {(request.status === 'PENDIENTE' || request.status === 'REBOTADO') && (
+                <TouchableOpacity
+                  style={styles.editButton}
+                  onPress={() => setEditingRecipientData(true)}
+                >
+                  <IconSymbol name="pencil" size={16} color="#0984e3" />
+                  <Text style={styles.editButtonText}>Editar</Text>
+                </TouchableOpacity>
+              )}
             </View>
-          </View>
-          <View style={styles.infoRow}>
-            <IconSymbol name="phone.fill" size={20} color="#636e72" />
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Teléfono</Text>
-              <Text style={styles.infoValue}>{request.senderPhone}</Text>
-            </View>
-          </View>
-        </View>
+            
+            {request.senderName && (
+              <>
+                <View style={styles.subsectionHeader}>
+                  <IconSymbol name="person.fill" size={18} color="#0984e3" />
+                  <Text style={styles.subsectionTitle}>Remitente</Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>Nombre:</Text>
+                  <Text style={styles.infoValue}>{request.senderName}</Text>
+                </View>
+                {request.senderPhone && (
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoLabel}>Teléfono:</Text>
+                    <Text style={styles.infoValue}>{request.senderPhone}</Text>
+                  </View>
+                )}
+              </>
+            )}
 
-        {/* Datos del Destinatario */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <IconSymbol name="person.2.fill" size={20} color="#0984e3" />
-            <Text style={styles.sectionTitle}>Datos del Destinatario</Text>
+            {request.recipientName && (
+              <>
+                {request.senderName && <View style={styles.sectionDivider} />}
+                <View style={styles.subsectionHeader}>
+                  <IconSymbol name="person.2.fill" size={18} color="#0984e3" />
+                  <Text style={styles.subsectionTitle}>Destinatario</Text>
+                </View>
+                <View style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>Nombre:</Text>
+                  <Text style={styles.infoValue}>{request.recipientName}</Text>
+                </View>
+                {request.recipientPhone && (
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoLabel}>Teléfono:</Text>
+                    <Text style={styles.infoValue}>{request.recipientPhone}</Text>
+                  </View>
+                )}
+                {request.relationship && (
+                  <View style={styles.infoRow}>
+                    <Text style={styles.infoLabel}>Relación:</Text>
+                    <Text style={styles.infoValue}>{request.relationship}</Text>
+                  </View>
+                )}
+              </>
+            )}
           </View>
-          <View style={styles.infoRow}>
-            <IconSymbol name="person.circle.fill" size={20} color="#636e72" />
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Nombre</Text>
-              <Text style={styles.infoValue}>{request.recipientName}</Text>
-            </View>
-          </View>
-          <View style={styles.infoRow}>
-            <IconSymbol name="phone.fill" size={20} color="#636e72" />
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Teléfono</Text>
-              <Text style={styles.infoValue}>{request.recipientPhone}</Text>
-            </View>
-          </View>
-          <View style={styles.infoRow}>
-            <IconSymbol name="heart.fill" size={20} color="#636e72" />
-            <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Relación</Text>
-              <Text style={styles.infoValue}>{request.relationship}</Text>
-            </View>
-          </View>
-        </View>
+        )}
 
         {/* Resumen Financiero */}
         <View style={styles.summaryCard}>
@@ -645,6 +826,24 @@ export default function CashExpressDetailScreen() {
           </View>
         </View>
 
+        {/* Botón para enviar comprobante - Aparece al final cuando hay comprobante y datos completos */}
+        {(request.status === 'PENDIENTE' || request.status === 'REBOTADO') && request.depositReceipt && request.senderName && request.recipientName && !editingRecipientData && (
+          <TouchableOpacity
+            style={styles.sendReceiptButton}
+            onPress={handleConfirmReceipt}
+            disabled={uploadingReceipt}
+          >
+            {uploadingReceipt ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <IconSymbol name="paperplane.fill" size={20} color="#fff" />
+                <Text style={styles.sendReceiptButtonText}>Enviar Comprobante a Validar</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        )}
+
         {/* Información adicional */}
         {/*<View style={styles.infoCard}>
           <IconSymbol name="info.circle.fill" size={20} color="#0984e3" />
@@ -658,22 +857,13 @@ export default function CashExpressDetailScreen() {
           </Text>
         </View>*/}
 
-        {/* Instrucciones de depósito */}
-        {(request.status === 'PENDIENTE' || request.status === 'REBOTADO') && (
+        {/* Instrucciones simplificadas - Solo cuando es necesario */}
+        {(request.status === 'PENDIENTE' || request.status === 'REBOTADO') && !request.depositReceipt && (
           <View style={styles.instructionsCard}>
-            <View style={styles.instructionsHeader}>
-              <IconSymbol name="creditcard.fill" size={20} color="#f39c12" />
-              <Text style={styles.instructionsTitle}>Instrucciones de Depósito</Text>
-            </View>
-            <View style={styles.instructionsContent}>
-              <Text style={styles.instructionsText}>
-                1. Realiza el depósito por el monto total indicado.{'\n'}
-                2. Toma una foto clara del comprobante donde se vea la fecha y hora.{'\n'}
-                3. Sube el comprobante usando el botón arriba.{'\n'}
-                4. Espera la validación del depósito.{'\n'}
-                5. Una vez validado, el dinero será entregado al destinatario.
-              </Text>
-            </View>
+            <IconSymbol name="info.circle.fill" size={20} color="#f39c12" />
+            <Text style={styles.instructionsText}>
+              Realiza el depósito del total indicado y sube el comprobante para continuar.
+            </Text>
           </View>
         )}
       </ScrollView>
@@ -800,29 +990,71 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 16,
   },
+  sectionHeaderWithButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
   sectionTitle: {
     fontSize: 18,
     fontWeight: 'bold',
     color: '#2d3436',
+    flex: 1,
+  },
+  editButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: '#e8f4f8',
+    borderWidth: 1,
+    borderColor: '#0984e3',
+  },
+  editButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0984e3',
+  },
+  subsectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  subsectionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#0984e3',
+  },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: '#e0e0e0',
+    marginVertical: 12,
   },
   infoRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 16,
-    gap: 12,
+    alignItems: 'center',
+    marginBottom: 8,
+    gap: 8,
   },
   infoContent: {
     flex: 1,
   },
   infoLabel: {
-    fontSize: 12,
+    fontSize: 14,
     color: '#636e72',
-    marginBottom: 4,
+    fontWeight: '600',
+    minWidth: 80,
   },
   infoValue: {
-    fontSize: 16,
+    fontSize: 14,
     color: '#2d3436',
     fontWeight: '500',
+    flex: 1,
   },
   summaryCard: {
     backgroundColor: '#fff',
@@ -915,32 +1147,28 @@ const styles = StyleSheet.create({
   rejectionCard: {
     backgroundColor: '#fee',
     borderRadius: 12,
-    padding: 16,
+    padding: 14,
     marginBottom: 16,
     borderWidth: 1,
     borderColor: '#e74c3c',
-  },
-  rejectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
-    marginBottom: 12,
   },
   rejectionTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
     color: '#e74c3c',
+    marginTop: 4,
   },
   rejectionText: {
-    fontSize: 16,
+    fontSize: 14,
     color: '#2d3436',
-    marginBottom: 8,
-    lineHeight: 22,
+    lineHeight: 20,
   },
   rejectionSubtext: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#636e72',
     fontStyle: 'italic',
+    marginTop: 4,
   },
   bankAccountsCard: {
     backgroundColor: '#fff',
@@ -953,34 +1181,29 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
-  bankAccountsHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 16,
-  },
   bankAccountsTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
     color: '#2d3436',
+    marginBottom: 12,
   },
   bankAccountItem: {
     backgroundColor: '#f8f9fa',
     borderRadius: 8,
     padding: 12,
-    marginBottom: 12,
-  },
-  bankAccountName: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#0984e3',
     marginBottom: 8,
   },
+  bankAccountName: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: '#0984e3',
+    marginBottom: 6,
+  },
   bankAccountDetail: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#2d3436',
-    marginBottom: 4,
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    lineHeight: 18,
   },
   receiptCard: {
     backgroundColor: '#fff',
@@ -1051,6 +1274,10 @@ const styles = StyleSheet.create({
     padding: 12,
     backgroundColor: '#2ecc71',
     borderRadius: 8,
+  },
+  confirmReceiptButtonDisabled: {
+    backgroundColor: '#bdc3c7',
+    opacity: 0.6,
   },
   confirmReceiptText: {
     fontSize: 14,
@@ -1176,6 +1403,202 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#856404',
     lineHeight: 20,
+  },
+  estimatedCard: {
+    backgroundColor: '#e3f2fd',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 16,
+    borderWidth: 2,
+    borderColor: '#3498db',
+    shadowColor: '#3498db',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  estimatedCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 12,
+  },
+  estimatedIconContainer: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#3498db',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  estimatedCardContent: {
+    flex: 1,
+  },
+  estimatedCardTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#2980b9',
+    marginBottom: 4,
+  },
+  estimatedCardSubtitle: {
+    fontSize: 14,
+    color: '#636e72',
+  },
+  estimatedDateContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+  },
+  estimatedDateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  estimatedDateContent: {
+    flex: 1,
+  },
+  estimatedDateLabel: {
+    fontSize: 12,
+    color: '#636e72',
+    marginBottom: 4,
+    fontWeight: '600',
+  },
+  estimatedDateValue: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#3498db',
+  },
+  estimatedMessageContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#fff3cd',
+    borderRadius: 8,
+    padding: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: '#f39c12',
+  },
+  estimatedMessage: {
+    flex: 1,
+    fontSize: 14,
+    color: '#856404',
+    lineHeight: 20,
+  },
+  recipientDataForm: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 20,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  formHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 12,
+  },
+  formTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#2d3436',
+  },
+  formDescription: {
+    fontSize: 14,
+    color: '#636e72',
+    marginBottom: 20,
+    lineHeight: 20,
+  },
+  formSection: {
+    marginBottom: 24,
+  },
+  formSectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#2d3436',
+    marginBottom: 16,
+  },
+  inputGroup: {
+    marginBottom: 16,
+  },
+  inputLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2d3436',
+    marginBottom: 8,
+  },
+  input: {
+    backgroundColor: '#f8f9fa',
+    borderRadius: 8,
+    padding: 14,
+    fontSize: 16,
+    color: '#2d3436',
+    borderWidth: 1,
+    borderColor: '#e9ecef',
+  },
+  formActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 8,
+  },
+  cancelButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f8f9fa',
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  cancelButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#636e72',
+  },
+  saveButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0984e3',
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    borderRadius: 8,
+    gap: 8,
+  },
+  saveButtonDisabled: {
+    opacity: 0.6,
+  },
+  saveButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  sendReceiptButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#2ecc71',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    gap: 10,
+    shadowColor: '#2ecc71',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  sendReceiptButtonText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#fff',
   },
 });
 

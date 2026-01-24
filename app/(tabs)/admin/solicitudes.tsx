@@ -17,43 +17,8 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { SideMenu } from '@/components/side-menu';
 import { useAuth } from '@/contexts/AuthContext';
 import { getCashExpressRequests, CashExpressRequest } from '@/services/cashExpressApi';
-
-const STATUS_COLORS: Record<string, string> = {
-  PENDIENTE: '#f39c12',
-  EN_ESPERA_CONFIRMACION: '#3498db',
-  REBOTADO: '#e74c3c',
-  DEPOSITO_VALIDADO: '#2ecc71',
-  ENTREGADO: '#27ae60',
-  CANCELADO: '#95a5a6',
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  PENDIENTE: 'Pendiente de Depósito',
-  EN_ESPERA_CONFIRMACION: 'En Espera de Confirmación',
-  REBOTADO: 'Rechazado',
-  DEPOSITO_VALIDADO: 'Depósito Validado',
-  ENTREGADO: 'Entregado',
-  CANCELADO: 'Cancelado',
-};
-
-const STATUS_ICONS: Record<string, string> = {
-  PENDIENTE: 'clock.fill',
-  EN_ESPERA_CONFIRMACION: 'hourglass',
-  REBOTADO: 'xmark.circle.fill',
-  DEPOSITO_VALIDADO: 'checkmark.circle.fill',
-  ENTREGADO: 'checkmark.seal.fill',
-  CANCELADO: 'xmark.circle.fill',
-};
-
-const STATUS_OPTIONS = [
-  { value: '', label: 'Todos' },
-  { value: 'PENDIENTE', label: 'Pendiente de Depósito' },
-  { value: 'EN_ESPERA_CONFIRMACION', label: 'En Espera de Confirmación' },
-  { value: 'REBOTADO', label: 'Rechazado' },
-  { value: 'DEPOSITO_VALIDADO', label: 'Depósito Validado' },
-  { value: 'ENTREGADO', label: 'Entregado' },
-  { value: 'CANCELADO', label: 'Cancelado' },
-];
+import { STATUS_COLORS, STATUS_LABELS, STATUS_ICONS, STATUS_OPTIONS } from '@/constants/cashExpress';
+import { formatDate, formatPrice } from '@/utils/formatters';
 
 export default function AdminSolicitudesScreen() {
   const router = useRouter();
@@ -97,28 +62,6 @@ export default function AdminSolicitudesScreen() {
     loadRequests(status);
   };
 
-  const formatDate = (dateString: string) => {
-    try {
-      const date = new Date(dateString);
-      return date.toLocaleString('es-MX', {
-        timeZone: 'America/Mexico_City',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch (e) {
-      return dateString;
-    }
-  };
-
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat('es-MX', {
-      style: 'currency',
-      currency: 'MXN',
-    }).format(price);
-  };
 
   if (!isAdmin) {
     return (

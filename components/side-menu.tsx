@@ -16,7 +16,7 @@ const SWIPE_THRESHOLD = 50; // Píxeles necesarios para cerrar/abrir
 export function SideMenu({ visible, onClose }: SideMenuProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { isAuthenticated, isAdmin, user, logout, loading: authLoading } = useAuth();
+  const { isAuthenticated, isAdmin, user, loading: authLoading } = useAuth();
   const slideAnim = React.useRef(new Animated.Value(-MENU_WIDTH)).current;
   const closeTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const panResponder = React.useRef(
@@ -63,6 +63,7 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
       tension: 50,
       friction: 8,
     }).start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
   // Calcular items del menú basado en el estado de autenticación
@@ -91,7 +92,7 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
     ];
 
     const userItems = [
-      {
+      /*{
         id: 'perfil',
         title: 'Mi Perfil',
         subtitle: 'Ver y editar mi información',
@@ -101,6 +102,7 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
         visible: isAuthenticated,
         color: '#0984e3',
       },
+      */
       {
         id: 'mis-pedidos',
         title: 'Mis Pedidos',
@@ -163,6 +165,16 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
         isActive: pathname?.includes('/admin/solicitudes'),
         visible: isAdmin,
         color: '#e74c3c',
+      },
+      {
+        id: 'config-efectivo-express',
+        title: 'Config. Efectivo Express',
+        subtitle: 'Configurar días y horarios',
+        icon: 'gearshape.fill',
+        route: '/(tabs)/admin/config-efectivo-express',
+        isActive: pathname?.includes('/admin/config-efectivo-express'),
+        visible: isAdmin,
+        color: '#0984e3',
       },
     ];
     
@@ -416,6 +428,15 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
               <Text style={styles.loginText}>Iniciar Sesión</Text>
             </TouchableOpacity>
           )}
+          <TouchableOpacity
+            style={styles.footerLink}
+            onPress={() => {
+              onClose();
+              router.push('/(tabs)/terminos-condiciones');
+            }}
+          >
+            <Text style={styles.footerLinkText}>Términos y Condiciones</Text>
+          </TouchableOpacity>
           <Text style={styles.menuFooterText}>Versión 1.0.0</Text>
         </View>
       </Animated.View>
@@ -652,6 +673,16 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#0984e3',
+  },
+  footerLink: {
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  footerLinkText: {
+    fontSize: 12,
+    color: '#0984e3',
+    textAlign: 'center',
+    textDecorationLine: 'underline',
   },
   menuFooterText: {
     fontSize: 12,
