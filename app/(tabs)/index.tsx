@@ -94,6 +94,8 @@ export default function StoreScreen() {
           search: searchQuery || undefined,
           categoryId: selectedCategory || undefined,
           branch: selectedBranch || undefined,
+          // Siempre filtrar por categorías visibles en la tienda
+          showInStoreOnly: true,
         }),
         getAllCategories({ showInStore: true }),
         getAllBranches(),
@@ -175,6 +177,8 @@ export default function StoreScreen() {
         search: searchQuery || undefined,
         categoryId: selectedCategory || undefined,
         branch: selectedBranch || undefined,
+        // Siempre filtrar por categorías visibles en la tienda
+        showInStoreOnly: true,
       });
       
       // Manejar respuesta: puede ser objeto con paginación o array (compatibilidad)
@@ -634,7 +638,13 @@ function ProductCard({ product }: { product: Product }) {
         }}
       >
         <View style={styles.productImageContainer}>
-          {product.icon ? (
+          {product.images && product.images.length > 0 ? (
+            <Image
+              source={{ uri: product.images[0].url }}
+              style={styles.productImage}
+              resizeMode="cover"
+            />
+          ) : product.icon ? (
             <Text style={styles.productIcon}>{product.icon}</Text>
           ) : (
             <Text style={styles.productIcon}>
@@ -1065,6 +1075,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
+  },
+  productImage: {
+    width: '100%',
+    height: '100%',
   },
   productIcon: {
     fontSize: 64,

@@ -9,6 +9,9 @@ import {
   Dimensions,
   Alert,
   Animated,
+  Image,
+  FlatList,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -24,7 +27,6 @@ export default function ProductDetailScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const { addToCart } = useCart();
   
-  // Asegurar que id sea siempre un string (puede venir como array en algunos casos)
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   
   const [product, setProduct] = useState<Product | null>(null);
@@ -32,10 +34,10 @@ export default function ProductDetailScreen() {
   const [selectedPresentation, setSelectedPresentation] = useState<ProductPresentation | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [showSuccessMessage, setShowSuccessMessage] = useState(false);
+  const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // Limpiar estado anterior cuando cambia el id
     if (!id) {
       setLoading(false);
       return;
@@ -45,6 +47,7 @@ export default function ProductDetailScreen() {
     setProduct(null);
     setSelectedPresentation(null);
     setQuantity(1);
+    setCurrentImageIndex(0);
     setLoading(true);
     loadProduct();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -66,7 +69,7 @@ export default function ProductDetailScreen() {
       
       if (foundProduct) {
         setProduct(foundProduct);
-        // Seleccionar presentación por defecto si existe
+        setCurrentImageIndex(0);
         if (foundProduct.presentations && foundProduct.presentations.length > 0) {
           const defaultPresentation = foundProduct.presentations.find((p) => p.isDefault) || foundProduct.presentations[0];
           setSelectedPresentation(defaultPresentation);
@@ -111,13 +114,17 @@ export default function ProductDetailScreen() {
   const handleAddToCart = () => {
     if (!product) return;
 
+    if (hasPresentations && !selectedPresentation) {
+      Alert.alert('Selecciona una presentación', 'Por favor, elige una presentación antes de agregar al carrito.');
+      return;
+    }
+
     if (selectedPresentation) {
       addToCart(product, selectedPresentation, quantity);
     } else {
       addToCart(product, undefined, quantity);
     }
 
-    // Mostrar mensaje de éxito
     showSuccessToast();
   };
 
@@ -130,13 +137,15 @@ export default function ProductDetailScreen() {
 
   const getDisplayPrice = () => {
     if (selectedPresentation) {
-      // Precio total de la presentación (cantidad de piezas * precio unitario)
-      return selectedPresentation.quantity * selectedPresentation.unitPrice;
+      return selectedPresentation.unitPrice;
     }
     return product?.price || 0;
   };
 
   const getTotalPrice = () => {
+    if (selectedPresentation) {
+      return selectedPresentation.unitPrice * quantity;
+    }
     return getDisplayPrice() * quantity;
   };
 
@@ -148,7 +157,7 @@ export default function ProductDetailScreen() {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#0984e3" />
+          <ActivityIndicator size="large" color="#3483fa" />
           <Text style={styles.loadingText}>Cargando producto...</Text>
         </View>
       </SafeAreaView>
@@ -176,7 +185,7 @@ export default function ProductDetailScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
+      {/* Header Moderno */}
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => router.back()}
@@ -189,75 +198,144 @@ export default function ProductDetailScreen() {
         <View style={styles.placeholder} />
       </View>
 
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-        {/* Imagen/Icono del Producto */}
-        <View style={styles.imageContainer}>
-          <View style={styles.imageWrapper}>
-            {product.icon ? (
-              <Text style={styles.productIcon}>{product.icon}</Text>
-            ) : (
-              <Text style={styles.productIcon}>
-                {getProductEmoji(product.name, product.description || '')}
-              </Text>
+      <ScrollView 
+        style={styles.scrollView} 
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* Galería de Imágenes - Estilo Mercado Libre */}
+        {product.images && product.images.length > 0 ? (
+          <View style={styles.imagesSection}>
+            <FlatList
+              data={product.images}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(item) => item.id.toString()}
+              onMomentumScrollEnd={(event) => {
+                const index = Math.round(
+                  event.nativeEvent.contentOffset.x / SCREEN_WIDTH
+                );
+                setCurrentImageIndex(index);
+              }}
+              renderItem={({ item }) => (
+                <View style={styles.imageSlide}>
+                  <Image
+                    source={{ uri: item.url }}
+                    style={styles.productDetailImage}
+                    resizeMode="contain"
+                  />
+                </View>
+              )}
+            />
+            {product.images.length > 1 && (
+              <View style={styles.imageIndicators}>
+                {product.images.map((_, index) => (
+                  <View
+                    key={index}
+                    style={[
+                      styles.imageIndicator,
+                      index === currentImageIndex && styles.imageIndicatorActive,
+                    ]}
+                  />
+                ))}
+              </View>
+            )}
+            {product.branch && (
+              <View style={styles.branchBadge}>
+                <IconSymbol name="mappin.circle.fill" size={14} color="#fff" />
+                <Text style={styles.branchBadgeText}>{product.branch}</Text>
+              </View>
+            )}
+            {!hasStock && (
+              <View style={styles.stockBadge}>
+                <Text style={styles.stockBadgeText}>Sin Stock</Text>
+              </View>
             )}
           </View>
-          {product.branch && (
-            <View style={styles.branchBadge}>
-              <IconSymbol name="mappin.circle.fill" size={16} color="#fff" />
-              <Text style={styles.branchBadgeText}>{product.branch}</Text>
+        ) : (
+          <View style={styles.imageContainer}>
+            <View style={styles.imageWrapper}>
+              {product.icon ? (
+                <Text style={styles.productIcon}>{product.icon}</Text>
+              ) : (
+                <Text style={styles.productIcon}>
+                  {getProductEmoji(product.name, product.description || '')}
+                </Text>
+              )}
             </View>
-          )}
-          {!hasStock && (
-            <View style={styles.stockBadge}>
-              <Text style={styles.stockBadgeText}>Sin Stock</Text>
-            </View>
-          )}
-        </View>
-
-        {/* Información Principal */}
-        <View style={styles.mainInfo}>
-          <Text style={styles.productName}>{product.name}</Text>
-          
-          {product.category && (
-            <View style={styles.categoryBadge}>
-              <IconSymbol name="square.grid.2x2" size={16} color="#0984e3" />
-              <Text style={styles.categoryText}>{product.category.name}</Text>
-            </View>
-          )}
-
-          {product.code && (
-            <View style={styles.codeContainer}>
-              <Text style={styles.codeLabel}>Código:</Text>
-              <Text style={styles.codeValue}>{product.code}</Text>
-            </View>
-          )}
-
-          {/* Precio - Solo mostrar si NO tiene presentaciones */}
-          {!hasPresentations && (
-            <View style={styles.priceContainer}>
-              <Text style={styles.priceLabel}>Precio</Text>
-              <Text style={styles.priceValue}>
-                {formatPrice(getDisplayPrice())}
-                <Text style={styles.priceUnit}> / unidad</Text>
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {/* Descripción */}
-        {product.description && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Descripción</Text>
-            <Text style={styles.descriptionText}>{product.description}</Text>
+            {product.branch && (
+              <View style={styles.branchBadge}>
+                <IconSymbol name="mappin.circle.fill" size={14} color="#fff" />
+                <Text style={styles.branchBadgeText}>{product.branch}</Text>
+              </View>
+            )}
+            {!hasStock && (
+              <View style={styles.stockBadge}>
+                <Text style={styles.stockBadgeText}>Sin Stock</Text>
+              </View>
+            )}
           </View>
         )}
 
-        {/* Presentaciones */}
+        {/* Card Principal - Información Destacada */}
+        <View style={styles.mainCard}>
+          {/* Meta Info Superior */}
+          <View style={styles.topMetaInfo}>
+            {product.category && (
+              <View style={styles.categoryBadge}>
+                <IconSymbol name="square.grid.2x2" size={14} color="#3483fa" />
+                <Text style={styles.categoryText}>{product.category.name}</Text>
+              </View>
+            )}
+            {product.code && (
+              <View style={styles.codeBadge}>
+                <Text style={styles.codeLabel}>Código:</Text>
+                <Text style={styles.codeValue}>{product.code}</Text>
+              </View>
+            )}
+          </View>
+
+          {/* Nombre del Producto */}
+          <Text style={styles.productName}>{product.name}</Text>
+
+          {/* Precio Principal - Destacado */}
+          {!hasPresentations && (
+            <View style={styles.priceSection}>
+              <Text style={styles.priceMain}>
+                {formatPrice(getDisplayPrice())}
+              </Text>
+              <Text style={styles.priceUnit}>por unidad</Text>
+            </View>
+          )}
+
+          {/* Stock Status */}
+          <View style={styles.stockSection}>
+            {hasStock ? (
+              <View style={styles.stockAvailable}>
+                <IconSymbol name="checkmark.circle.fill" size={18} color="#00a650" />
+                <Text style={styles.stockAvailableText}>Disponible</Text>
+              </View>
+            ) : (
+              <View style={styles.stockUnavailable}>
+                <IconSymbol name="xmark.circle.fill" size={18} color="#e74c3c" />
+                <Text style={styles.stockUnavailableText}>Sin stock</Text>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* Presentaciones - Card Separado */}
         {hasPresentations && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              Presentaciones Disponibles ({product.presentations!.length})
-            </Text>
+          <View style={styles.presentationsCard}>
+            <View style={styles.presentationsHeader}>
+              <Text style={styles.presentationsTitle}>
+                Selecciona una presentación
+              </Text>
+              <Text style={styles.presentationsSubtitle}>
+                {product.presentations!.length} opciones disponibles
+              </Text>
+            </View>
             <View style={styles.presentationsContainer}>
               {product.presentations!.map((presentation, index) => {
                 const isSelected = selectedPresentation?.id === presentation.id;
@@ -303,23 +381,21 @@ export default function ProductDetailScreen() {
                     
                     <View style={styles.presentationDetails}>
                       {isBasePresentation ? (
-                        // Presentación base (1 unidad)
                         <View style={styles.presentationBaseInfo}>
                           <View style={styles.presentationBaseRow}>
-                            <IconSymbol name="number.circle.fill" size={18} color="#0984e3" />
+                            <IconSymbol name="number.circle.fill" size={18} color="#3483fa" />
                             <Text style={styles.presentationBaseText}>
                               1 unidad
                             </Text>
                           </View>
                           <View style={styles.presentationBaseRow}>
-                            <IconSymbol name="dollarsign.circle.fill" size={18} color="#27ae60" />
+                            <IconSymbol name="dollarsign.circle.fill" size={18} color="#00a650" />
                             <Text style={styles.presentationBasePrice}>
                               {formatPrice(presentation.unitPrice)} por unidad
                             </Text>
                           </View>
                         </View>
                       ) : (
-                        // Presentación en paquete (múltiples unidades)
                         <View style={styles.presentationPackageInfo}>
                           <View style={styles.presentationPackageHeader}>
                             <Text style={styles.presentationPackageLabel}>Paquete de:</Text>
@@ -340,7 +416,7 @@ export default function ProductDetailScreen() {
                               </Text>
                             </View>
                             <View style={styles.presentationPackageSavings}>
-                              <IconSymbol name="info.circle.fill" size={14} color="#f39c12" />
+                              <IconSymbol name="info.circle.fill" size={14} color="#ff9800" />
                               <Text style={styles.presentationPackageSavingsText}>
                                 Precio por unidad: {formatPrice(presentation.unitPrice)}
                               </Text>
@@ -356,9 +432,17 @@ export default function ProductDetailScreen() {
           </View>
         )}
 
+        {/* Descripción - Card Separado */}
+        {product.description && (
+          <View style={styles.descriptionCard}>
+            <Text style={styles.sectionTitle}>Descripción del producto</Text>
+            <Text style={styles.descriptionText}>{product.description}</Text>
+          </View>
+        )}
+
         {/* Información de Inventario */}
         {product.inventory && product.inventory.trackInventory && (
-          <View style={styles.section}>
+          <View style={styles.infoCard}>
             <Text style={styles.sectionTitle}>Información de Inventario</Text>
             <View style={styles.inventoryContainer}>
               <View style={styles.inventoryRow}>
@@ -390,89 +474,57 @@ export default function ProductDetailScreen() {
           </View>
         )}
 
-        {/* Información Adicional */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Información Adicional</Text>
-          <View style={styles.additionalInfoContainer}>
-            {product.saleType && (
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Tipo de Venta:</Text>
-                <Text style={styles.infoValue}>{product.saleType}</Text>
-              </View>
-            )}
-            {product.isKit && (
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Es Kit:</Text>
-                <Text style={styles.infoValue}>Sí</Text>
-              </View>
-            )}
-            {product.status !== null && (
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Estado:</Text>
-                <Text style={styles.infoValue}>
-                  {product.status === 1 ? 'Activo' : 'Inactivo'}
-                </Text>
-              </View>
-            )}
-          </View>
-        </View>
-
-        {/* Espacio para el footer */}
-        <View style={styles.bottomSpacer} />
+        {/* Espaciado para la barra fija */}
+        <View style={{ height: 100 }} />
       </ScrollView>
 
-      {/* Footer Fijo con Controles */}
-      <View style={styles.footer}>
-        {/* Selector de Cantidad */}
-        <View style={styles.quantitySelector}>
-          <Text style={styles.quantityLabel}>Cantidad</Text>
-          <View style={styles.quantityControls}>
+      {/* Barra de Acciones Fija - Estilo Mercado Libre */}
+      <View style={styles.fixedActionBar}>
+        <View style={styles.fixedActionContent}>
+          {/* Controles de Cantidad */}
+          <View style={styles.fixedQuantityControls}>
             <TouchableOpacity
+              style={[styles.fixedQuantityButton, quantity <= 1 && styles.fixedQuantityButtonDisabled]}
               onPress={() => setQuantity(Math.max(1, quantity - 1))}
-              style={styles.quantityButton}
               disabled={quantity <= 1}
             >
               <IconSymbol
-                name="chevron.left"
-                size={18}
-                color={quantity <= 1 ? '#ccc' : '#333'}
+                name="minus"
+                size={22}
+                color={quantity <= 1 ? '#ccc' : '#2d3436'}
               />
             </TouchableOpacity>
-            <Text style={styles.quantityValue}>{quantity}</Text>
+            <Text style={styles.fixedQuantityValue}>{quantity}</Text>
             <TouchableOpacity
+              style={styles.fixedQuantityButton}
               onPress={() => setQuantity(quantity + 1)}
-              style={styles.quantityButton}
             >
-              <IconSymbol name="chevron.right" size={18} color="#333" />
+              <IconSymbol name="plus" size={22} color="#2d3436" />
             </TouchableOpacity>
           </View>
-        </View>
 
-        {/* Total y Botón */}
-        <View style={styles.footerRight}>
-          <View style={styles.totalContainer}>
-            <Text style={styles.totalLabel}>Total</Text>
-            <Text style={styles.totalValue}>{formatPrice(getTotalPrice())}</Text>
-          </View>
+          {/* Botón Agregar al Carrito */}
           <TouchableOpacity
             style={[
-              styles.addToCartButton,
-              !hasStock && styles.addToCartButtonDisabled,
+              styles.fixedAddToCartButton,
+              (!hasStock || (hasPresentations && !selectedPresentation)) && styles.fixedAddToCartButtonDisabled,
             ]}
             onPress={handleAddToCart}
-            disabled={!hasStock}
+            disabled={!hasStock || (hasPresentations && !selectedPresentation)}
             activeOpacity={0.8}
           >
             <IconSymbol
               name="bag.fill"
               size={20}
-              color={hasStock ? '#fff' : '#999'}
+              color="#fff"
             />
-            <Text style={[
-              styles.addToCartButtonText,
-              !hasStock && styles.addToCartButtonTextDisabled,
-            ]}>
-              {hasStock ? 'Agregar al Carrito' : 'Sin Stock'}
+            <Text style={styles.fixedAddToCartButtonText}>
+              {!hasStock 
+                ? 'Sin Stock' 
+                : hasPresentations && !selectedPresentation
+                ? 'Selecciona presentación'
+                : 'Agregar al Carrito'
+              }
             </Text>
           </TouchableOpacity>
         </View>
@@ -497,7 +549,7 @@ export default function ProductDetailScreen() {
           ]}
         >
           <View style={styles.successToastContent}>
-            <IconSymbol name="checkmark.circle.fill" size={24} color="#26de81" />
+            <IconSymbol name="checkmark.circle.fill" size={24} color="#00a650" />
             <Text style={styles.successToastText}>
               {quantity} {quantity === 1 ? 'producto agregado' : 'productos agregados'} al carrito
             </Text>
@@ -520,19 +572,30 @@ const styles = StyleSheet.create({
     backgroundColor: '#f5f5f5',
   },
   header: {
-    backgroundColor: '#232f3e',
+    backgroundColor: '#DC143C',
     paddingHorizontal: 16,
     paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 4,
+      },
+    }),
   },
   backButtonHeader: {
     padding: 4,
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     color: '#fff',
     flex: 1,
     textAlign: 'center',
@@ -542,6 +605,9 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 20,
   },
   loadingContainer: {
     flex: 1,
@@ -566,7 +632,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   backButton: {
-    backgroundColor: '#0984e3',
+    backgroundColor: '#3483fa',
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
@@ -576,15 +642,55 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
+  // Galería de Imágenes
+  imagesSection: {
+    width: '100%',
+    height: 420,
+    backgroundColor: '#fff',
+    position: 'relative',
+  },
+  imageSlide: {
+    width: SCREEN_WIDTH,
+    height: 420,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    padding: 16,
+  },
+  productDetailImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+  },
+  imageIndicators: {
+    position: 'absolute',
+    bottom: 20,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  imageIndicator: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+  },
+  imageIndicatorActive: {
+    backgroundColor: '#3483fa',
+    width: 24,
+  },
   imageContainer: {
     width: '100%',
-    height: 300,
+    height: 350,
     backgroundColor: '#fff',
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
   },
   imageWrapper: {
     width: 200,
@@ -603,7 +709,7 @@ const styles = StyleSheet.create({
     right: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0984e3',
+    backgroundColor: 'rgba(52, 131, 250, 0.9)',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
@@ -618,7 +724,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 16,
     left: 16,
-    backgroundColor: '#e74c3c',
+    backgroundColor: 'rgba(231, 76, 60, 0.9)',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
@@ -628,106 +734,136 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  mainInfo: {
+  // Card Principal
+  mainCard: {
     backgroundColor: '#fff',
     padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e0e0e0',
+    marginTop: 8,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 2,
+      },
+      android: {
+        elevation: 2,
+      },
+    }),
   },
-  productName: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#2d3436',
+  topMetaInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     marginBottom: 12,
+    flexWrap: 'wrap',
   },
   categoryBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: '#e8f4f8',
+    backgroundColor: '#e3f2fd',
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 20,
+    borderRadius: 16,
     gap: 6,
-    marginBottom: 12,
   },
   categoryText: {
-    color: '#0984e3',
-    fontSize: 14,
+    color: '#3483fa',
+    fontSize: 13,
     fontWeight: '600',
   },
-  codeContainer: {
+  codeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
-    gap: 8,
+    backgroundColor: '#f5f5f5',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    gap: 6,
   },
   codeLabel: {
-    fontSize: 14,
-    color: '#636e72',
+    fontSize: 12,
+    color: '#666',
   },
   codeValue: {
-    fontSize: 14,
+    fontSize: 12,
     color: '#2d3436',
     fontWeight: '600',
     fontFamily: 'monospace',
   },
-  priceContainer: {
-    backgroundColor: '#f8f9fa',
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#0984e3',
+  productName: {
+    fontSize: 24,
+    fontWeight: '600',
+    color: '#2d3436',
+    marginBottom: 16,
+    lineHeight: 32,
   },
-  priceLabel: {
-    fontSize: 14,
-    color: '#636e72',
-    marginBottom: 4,
+  priceSection: {
+    marginBottom: 16,
   },
-  priceValue: {
-    fontSize: 32,
+  priceMain: {
+    fontSize: 36,
     fontWeight: 'bold',
-    color: '#0984e3',
+    color: '#3483fa',
+    letterSpacing: -1,
   },
   priceUnit: {
-    fontSize: 18,
-    color: '#636e72',
-    fontWeight: 'normal',
+    fontSize: 16,
+    color: '#666',
+    marginTop: 4,
   },
-  presentationPriceBreakdown: {
+  stockSection: {
     marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#e0e0e0',
   },
-  presentationQuantity: {
-    fontSize: 13,
-    color: '#636e72',
-    marginBottom: 2,
+  stockAvailable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  presentationTotalNote: {
-    fontSize: 12,
-    color: '#0984e3',
+  stockAvailableText: {
+    fontSize: 15,
+    color: '#00a650',
     fontWeight: '600',
   },
-  section: {
+  stockUnavailable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stockUnavailableText: {
+    fontSize: 15,
+    color: '#e74c3c',
+    fontWeight: '600',
+  },
+  // Presentaciones Card
+  presentationsCard: {
     backgroundColor: '#fff',
     padding: 20,
     marginTop: 8,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#e0e0e0',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 2,
+      },
+      android: {
+        elevation: 2,
+      },
+    }),
   },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#2d3436',
+  presentationsHeader: {
     marginBottom: 16,
   },
-  descriptionText: {
-    fontSize: 16,
+  presentationsTitle: {
+    fontSize: 20,
+    fontWeight: '600',
     color: '#2d3436',
-    lineHeight: 24,
+    marginBottom: 4,
+  },
+  presentationsSubtitle: {
+    fontSize: 14,
+    color: '#666',
   },
   presentationsContainer: {
     gap: 12,
@@ -740,8 +876,8 @@ const styles = StyleSheet.create({
     borderColor: '#e0e0e0',
   },
   presentationCardSelected: {
-    backgroundColor: '#e8f4f8',
-    borderColor: '#0984e3',
+    backgroundColor: '#e3f2fd',
+    borderColor: '#3483fa',
   },
   presentationHeader: {
     marginBottom: 12,
@@ -761,25 +897,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   presentationRadioSelected: {
-    borderColor: '#0984e3',
+    borderColor: '#3483fa',
   },
   presentationRadioInner: {
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: '#0984e3',
+    backgroundColor: '#3483fa',
   },
   presentationName: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '600',
     color: '#2d3436',
     flex: 1,
   },
   presentationNameSelected: {
-    color: '#0984e3',
+    color: '#3483fa',
   },
   defaultBadge: {
-    backgroundColor: '#0984e3',
+    backgroundColor: '#3483fa',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
@@ -792,26 +928,6 @@ const styles = StyleSheet.create({
   presentationDetails: {
     gap: 8,
   },
-  presentationDetailRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  presentationDetailLabel: {
-    fontSize: 14,
-    color: '#636e72',
-  },
-  presentationDetailValue: {
-    fontSize: 14,
-    color: '#2d3436',
-    fontWeight: '600',
-  },
-  presentationTotalValue: {
-    fontSize: 18,
-    color: '#0984e3',
-    fontWeight: 'bold',
-  },
-  // Estilos para presentación base (1 unidad)
   presentationBaseInfo: {
     gap: 10,
     paddingTop: 8,
@@ -828,10 +944,9 @@ const styles = StyleSheet.create({
   },
   presentationBasePrice: {
     fontSize: 16,
-    color: '#27ae60',
+    color: '#00a650',
     fontWeight: 'bold',
   },
-  // Estilos para presentación en paquete (múltiples unidades)
   presentationPackageInfo: {
     paddingTop: 8,
     gap: 12,
@@ -844,12 +959,12 @@ const styles = StyleSheet.create({
   },
   presentationPackageLabel: {
     fontSize: 14,
-    color: '#636e72',
+    color: '#666',
     fontWeight: '600',
   },
   presentationPackageQuantity: {
     fontSize: 16,
-    color: '#0984e3',
+    color: '#3483fa',
     fontWeight: 'bold',
   },
   presentationPackageBreakdown: {
@@ -857,7 +972,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 12,
     borderLeftWidth: 3,
-    borderLeftColor: '#0984e3',
+    borderLeftColor: '#3483fa',
     gap: 8,
   },
   presentationPackageRow: {
@@ -885,7 +1000,7 @@ const styles = StyleSheet.create({
   presentationPackageTotalValue: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#0984e3',
+    color: '#3483fa',
   },
   presentationPackageSavings: {
     flexDirection: 'row',
@@ -895,21 +1010,66 @@ const styles = StyleSheet.create({
   },
   presentationPackageSavingsText: {
     fontSize: 12,
-    color: '#f39c12',
+    color: '#ff9800',
     fontStyle: 'italic',
   },
   baseBadge: {
-    backgroundColor: '#e8f4f8',
+    backgroundColor: '#e3f2fd',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#0984e3',
+    borderColor: '#3483fa',
   },
   baseBadgeText: {
     fontSize: 11,
-    color: '#0984e3',
+    color: '#3483fa',
     fontWeight: 'bold',
+  },
+  // Descripción Card
+  descriptionCard: {
+    backgroundColor: '#fff',
+    padding: 20,
+    marginTop: 8,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 2,
+      },
+      android: {
+        elevation: 2,
+      },
+    }),
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#2d3436',
+    marginBottom: 12,
+  },
+  descriptionText: {
+    fontSize: 15,
+    color: '#2d3436',
+    lineHeight: 24,
+  },
+  // Info Card
+  infoCard: {
+    backgroundColor: '#fff',
+    padding: 20,
+    marginTop: 8,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 2,
+      },
+      android: {
+        elevation: 2,
+      },
+    }),
   },
   inventoryContainer: {
     gap: 12,
@@ -923,11 +1083,11 @@ const styles = StyleSheet.create({
     borderBottomColor: '#f0f0f0',
   },
   inventoryLabel: {
-    fontSize: 16,
-    color: '#636e72',
+    fontSize: 15,
+    color: '#666',
   },
   inventoryValue: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#2d3436',
     fontWeight: '600',
   },
@@ -944,45 +1104,40 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   infoLabel: {
-    fontSize: 16,
-    color: '#636e72',
+    fontSize: 15,
+    color: '#666',
   },
   infoValue: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#2d3436',
     fontWeight: '600',
   },
-  bottomSpacer: {
-    height: 120,
-  },
-  footer: {
+  // Barra de Acciones Fija
+  fixedActionBar: {
     backgroundColor: '#fff',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
     borderTopWidth: 1,
     borderTopColor: '#e0e0e0',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: -2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 8,
+      },
+    }),
+  },
+  fixedActionContent: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -3 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 10,
   },
-  quantitySelector: {
-    alignItems: 'center',
-    gap: 8,
-  },
-  quantityLabel: {
-    fontSize: 12,
-    color: '#636e72',
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  quantityControls: {
+  fixedQuantityControls: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#f8f9fa',
@@ -990,77 +1145,67 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#e0e0e0',
     overflow: 'hidden',
+    height: 48,
   },
-  quantityButton: {
-    padding: 10,
+  fixedQuantityButton: {
+    padding: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    minWidth: 40,
+    minWidth: 44,
   },
-  quantityValue: {
-    minWidth: 45,
+  fixedQuantityButtonDisabled: {
+    opacity: 0.5,
+  },
+  fixedQuantityValue: {
+    minWidth: 50,
     textAlign: 'center',
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '600',
     color: '#2d3436',
     paddingHorizontal: 12,
-    paddingVertical: 8,
     borderLeftWidth: 1,
     borderRightWidth: 1,
     borderColor: '#e0e0e0',
   },
-  footerRight: {
-    flex: 1,
-    alignItems: 'flex-end',
-    gap: 12,
-  },
-  totalContainer: {
-    alignItems: 'flex-end',
-    gap: 4,
-  },
-  totalLabel: {
-    fontSize: 11,
-    color: '#636e72',
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  totalValue: {
-    fontSize: 26,
-    fontWeight: 'bold',
-    color: '#0984e3',
-    letterSpacing: -0.5,
-  },
-  addToCartButton: {
+  fixedAddToCartButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0984e3',
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderRadius: 10,
+    backgroundColor: '#3483fa',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    borderRadius: 8,
     gap: 8,
-    minWidth: 180,
-    shadowColor: '#0984e3',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 5,
+    minWidth: 160,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#3483fa',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.3,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 4,
+      },
+    }),
   },
-  addToCartButtonDisabled: {
+  fixedAddToCartButtonDisabled: {
     backgroundColor: '#e0e0e0',
-    shadowOpacity: 0,
-    elevation: 0,
+    ...Platform.select({
+      ios: {
+        shadowOpacity: 0,
+      },
+      android: {
+        elevation: 0,
+      },
+    }),
   },
-  addToCartButtonText: {
+  fixedAddToCartButtonText: {
     color: '#fff',
-    fontSize: 16,
-    fontWeight: 'bold',
-    letterSpacing: 0.3,
+    fontSize: 15,
+    fontWeight: '600',
   },
-  addToCartButtonTextDisabled: {
-    color: '#999',
-  },
+  // Toast de Éxito
   successToast: {
     position: 'absolute',
     bottom: 100,
@@ -1075,11 +1220,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 8,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.2,
+        shadowRadius: 8,
+      },
+      android: {
+        elevation: 8,
+      },
+    }),
     borderWidth: 1,
     borderColor: '#e0e0e0',
   },
@@ -1090,7 +1241,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   successToastButton: {
-    backgroundColor: '#0984e3',
+    backgroundColor: '#3483fa',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 8,
@@ -1101,4 +1252,3 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 });
-

@@ -8,6 +8,7 @@ import {
   TextInput,
   Alert,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -177,7 +178,11 @@ export default function CartScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        style={styles.scrollView} 
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
         {/* Lista de Productos */}
         <View style={styles.itemsContainer}>
           {items.map((item) => (
@@ -289,35 +294,10 @@ export default function CartScreen() {
           </Text>
         </View>
 
-        {/* Información de la Tienda */}
-        <View style={styles.storeInfo}>
-          <View style={styles.storeInfoHeader}>
-            <IconSymbol name="mappin.circle.fill" size={24} color="#0984e3" />
-            <Text style={styles.storeInfoTitle}>MiniSuper Curiel</Text>
-          </View>
-          <View style={styles.storeAddressContainer}>
-            <Text style={styles.storeAddressLabel}>Dirección:</Text>
-            <Text style={styles.storeAddress}>
-              Calle Principal #123, Colonia Centro{'\n'}
-              Ciudad, Estado, C.P. 12345
-            </Text>
-          </View>
-          <View style={styles.storeContactContainer}>
-            <View style={styles.storeContactRow}>
-              <IconSymbol name="phone.fill" size={16} color="#636e72" />
-              <Text style={styles.storeContact}>Tel: (123) 456-7890</Text>
-            </View>
-            <View style={styles.storeContactRow}>
-              <IconSymbol name="clock.fill" size={16} color="#636e72" />
-              <Text style={styles.storeContact}>Horario: Lunes a Sábado 8:00 AM - 8:00 PM</Text>
-            </View>
-          </View>
-        </View>
-
         {/* Proceso de Pedido */}
         <View style={styles.processInfo}>
           <View style={styles.processInfoHeader}>
-            <IconSymbol name="info.circle.fill" size={20} color="#0984e3" />
+            <IconSymbol name="info.circle.fill" size={20} color="#FF8C00" />
             <Text style={styles.processInfoTitle}>¿Cómo funciona?</Text>
           </View>
           <View style={styles.processSteps}>
@@ -363,14 +343,33 @@ export default function CartScreen() {
             </Text>
           </View>
         </View>
+
+        {/* Información de la Tienda */}
+        <View style={styles.storeInfo}>
+          <View style={styles.storeInfoHeader}>
+            <IconSymbol name="mappin.circle.fill" size={24} color="#DC143C" />
+            <Text style={styles.storeInfoTitle}>Mini Super Curiel</Text>
+          </View>
+          <View style={styles.storeAddressContainer}>
+            <Text style={styles.storeAddressLabel}>Dirección:</Text>
+            <Text style={styles.storeAddress}>
+              Calle Progreso 10, Centro{'\n'}
+              Yutanducho de Guerrero, Nochixtlán, Oaxaca
+            </Text>
+          </View>
+          <View style={styles.deliveryInfoContainer}>
+            <View style={styles.deliveryInfoRow}>
+              <IconSymbol name="info.circle.fill" size={18} color="#DC143C" />
+              <Text style={styles.deliveryInfoText}>
+                <Text style={styles.deliveryInfoBold}>Envíos:</Text> Los envíos de productos solo se realizan dentro de la comunidad de Yutanducho de Guerrero.
+              </Text>
+            </View>
+          </View>
+        </View>
       </ScrollView>
 
-      {/* Footer con Botón de Cotización */}
+      {/* Footer con Botón de Generar Pedido */}
       <View style={styles.footer}>
-        <View style={styles.footerTotal}>
-          <Text style={styles.footerTotalLabel}>Total</Text>
-          <Text style={styles.footerTotalAmount}>{formatPrice(total)}</Text>
-        </View>
         <TouchableOpacity
           style={[styles.checkoutButton, creatingOrder && styles.checkoutButtonDisabled]}
           onPress={handleCheckout}
@@ -397,12 +396,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#f5f5f5',
   },
   header: {
-    backgroundColor: '#232f3e',
+    backgroundColor: '#DC143C',
     paddingHorizontal: 16,
     paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+      },
+      android: {
+        elevation: 4,
+      },
+    }),
   },
   backButton: {
     padding: 4,
@@ -427,6 +437,9 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
+  },
+  scrollContent: {
+    paddingTop: 16,
   },
   emptyContainer: {
     flex: 1,
@@ -503,17 +516,26 @@ const styles = StyleSheet.create({
     color: '#2d3436',
     lineHeight: 22,
   },
-  storeContactContainer: {
-    gap: 8,
+  deliveryInfoContainer: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
   },
-  storeContactRow: {
+  deliveryInfoRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    alignItems: 'flex-start',
+    gap: 10,
   },
-  storeContact: {
+  deliveryInfoText: {
+    flex: 1,
     fontSize: 14,
-    color: '#636e72',
+    color: '#2d3436',
+    lineHeight: 20,
+  },
+  deliveryInfoBold: {
+    fontWeight: '600',
+    color: '#DC143C',
   },
   processInfo: {
     backgroundColor: '#f8f9fa',
@@ -548,7 +570,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#0984e3',
+    backgroundColor: '#FF8C00',
     justifyContent: 'center',
     alignItems: 'center',
     flexShrink: 0,
@@ -762,7 +784,7 @@ const styles = StyleSheet.create({
   summaryTotalValue: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#0984e3',
+    color: '#FF8C00',
   },
   summaryNote: {
     fontSize: 12,
@@ -783,31 +805,15 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 8,
   },
-  footerTotal: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  footerTotalLabel: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#636e72',
-  },
-  footerTotalAmount: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#0984e3',
-  },
   checkoutButton: {
-    backgroundColor: '#0984e3',
+    backgroundColor: '#DC143C',
     paddingVertical: 16,
     borderRadius: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    shadowColor: '#0984e3',
+    shadowColor: '#DC143C',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.3,
     shadowRadius: 4,

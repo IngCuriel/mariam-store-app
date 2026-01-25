@@ -190,6 +190,16 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
         visible: isAdmin,
         color: '#9b59b6',
       },
+      {
+        id: 'config-productos',
+        title: 'Config. Productos',
+        subtitle: 'Imágenes y visibilidad',
+        icon: 'photo.on.rectangle',
+        route: '/(tabs)/admin/config-productos',
+        isActive: pathname?.includes('/admin/config-productos'),
+        visible: isAdmin,
+        color: '#16a085',
+      },
     ];
     
     return {

@@ -94,6 +94,19 @@ const MAPPING: Record<string, MaterialIconName> = {
   'eye': 'visibility',
   'plus.circle.fill': 'add-circle',
   'questionmark.circle.fill': 'help',
+  'photo.on.rectangle': 'photo-library',
+  'cube': 'inventory',
+  'photo.on.rectangle': 'photo-library',
+  'chevron.up': 'keyboard-arrow-up',
+  'chevron.down': 'keyboard-arrow-down',
+  'plus.circle.fill': 'add-circle',
+  'cube': 'inventory',
+  
+  // Operaciones matemáticas
+  'plus': 'add',
+  'minus': 'remove',
+  'plus.circle': 'add-circle',
+  'minus.circle': 'remove-circle',
 };
 
 /**
