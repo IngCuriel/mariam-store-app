@@ -17,12 +17,14 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { SideMenu } from '@/components/side-menu';
 import { useAuth } from '@/contexts/AuthContext';
 import { getCashExpressRequests, CashExpressRequest } from '@/services/cashExpressApi';
+import { usePendingCashExpressRequestsCount } from '@/hooks/usePendingCashExpressRequestsCount';
 import { STATUS_COLORS, STATUS_LABELS, STATUS_ICONS, STATUS_OPTIONS } from '@/constants/cashExpress';
 import { formatDate, formatPrice } from '@/utils/formatters';
 
 export default function AdminSolicitudesScreen() {
   const router = useRouter();
   const { isAdmin } = useAuth();
+  const { pendingCount } = usePendingCashExpressRequestsCount();
   const [showMenu, setShowMenu] = useState(false);
   const [requests, setRequests] = useState<CashExpressRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,7 +93,17 @@ export default function AdminSolicitudesScreen() {
               color="#2d3436"
             />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>⚡ Todas las Solicitudes</Text>
+          <View style={styles.headerTitleContainer}>
+            <Text style={styles.headerTitle}>Todas las Solicitudes</Text>
+            {pendingCount > 0 && (
+              <View style={styles.headerBadge}>
+                <IconSymbol name="bell.fill" size={14} color="#fff" />
+                <Text style={styles.headerBadgeText}>
+                  {pendingCount} {pendingCount === 1 ? 'pendiente' : 'pendientes'}
+                </Text>
+              </View>
+            )}
+          </View>
           <View style={{ width: 40 }} />
         </View>
         <View style={styles.loadingContainer}>
@@ -118,7 +130,17 @@ export default function AdminSolicitudesScreen() {
             color="#2d3436"
           />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>⚡ Todas las Solicitudes</Text>
+        <View style={styles.headerTitleContainer}>
+          <Text style={styles.headerTitle}>Todas las Solicitudes</Text>
+          {pendingCount > 0 && (
+            <View style={styles.headerBadge}>
+              <IconSymbol name="bell.fill" size={14} color="#fff" />
+              <Text style={styles.headerBadgeText}>
+                {pendingCount} {pendingCount === 1 ? 'pendiente' : 'pendientes'}
+              </Text>
+            </View>
+          )}
+        </View>
         <TouchableOpacity
           onPress={() => setShowStatusFilter(true)}
           style={styles.filterButton}
@@ -299,12 +321,30 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#dee2e6',
   },
+  headerTitleContainer: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 6,
+  },
   headerTitle: {
     fontSize: 20,
     fontWeight: 'bold',
     color: '#2d3436',
-    flex: 1,
     textAlign: 'center',
+  },
+  headerBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#f39c12',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  headerBadgeText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '600',
   },
   filterButton: {
     padding: 10,

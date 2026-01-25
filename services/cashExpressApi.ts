@@ -131,6 +131,17 @@ export interface BalanceHistory {
   newBalance: number;
   userId: number | null;
   createdAt: string;
+  cashExpressRequestId: number | null;
+  cashExpressRequest?: {
+    id: number;
+    folio: string;
+    amount: number;
+    user?: {
+      id: number;
+      name: string;
+      email: string;
+    };
+  };
   user?: {
     id: number;
     name: string;

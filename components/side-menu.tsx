@@ -1,8 +1,10 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated, Dimensions, PanResponder, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Animated, Dimensions, PanResponder, ScrollView, Image } from 'react-native';
 import { useRouter, usePathname } from 'expo-router';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePendingOrdersCount } from '@/hooks/usePendingOrdersCount';
+import { usePendingCashExpressRequestsCount } from '@/hooks/usePendingCashExpressRequestsCount';
 
 interface SideMenuProps {
   readonly visible: boolean;
@@ -17,6 +19,8 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { isAuthenticated, isAdmin, user, loading: authLoading } = useAuth();
+  const { pendingCount: pendingOrdersCount } = usePendingOrdersCount();
+  const { pendingCount: pendingRequestsCount } = usePendingCashExpressRequestsCount();
   const slideAnim = React.useRef(new Animated.Value(-MENU_WIDTH)).current;
   const closeTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const panResponder = React.useRef(
@@ -176,6 +180,16 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
         visible: isAdmin,
         color: '#0984e3',
       },
+      {
+        id: 'config-categorias',
+        title: 'Config. Categorías',
+        subtitle: 'Gestionar visibilidad',
+        icon: 'rectangle.3.group',
+        route: '/(tabs)/admin/config-categorias',
+        isActive: pathname?.includes('/admin/config-categorias'),
+        visible: isAdmin,
+        color: '#9b59b6',
+      },
     ];
     
     return {
@@ -257,16 +271,20 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
           ) : (
             <View style={styles.menuHeaderContent}>
               <View style={styles.logoContainer}>
-                <IconSymbol name="bag.fill" size={36} color="#0984e3" />
+                <Image 
+                  source={require('@/assets/images/icon.png')} 
+                  style={styles.logoImage}
+                  resizeMode="contain"
+                />
               </View>
-              <Text style={styles.menuTitle}>Mariam Store</Text>
-              <Text style={styles.menuSubtitle}>Sistema de Gestión</Text>
+              <Text style={styles.menuTitle}>Mini Super Curiel</Text>
+              <Text style={styles.menuSubtitle}>Mi tienda digital</Text>
               <TouchableOpacity 
                 onPress={onClose} 
                 style={styles.closeButtonHeader}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <IconSymbol name="xmark.circle.fill" size={24} color="#95a5a6" />
+                <IconSymbol name="xmark.circle.fill" size={24} color="#fff" />
               </TouchableOpacity>
             </View>
           )}
@@ -369,41 +387,65 @@ export function SideMenu({ visible, onClose }: SideMenuProps) {
                     <IconSymbol name="gearshape.fill" size={18} color="#636e72" />
                     <Text style={styles.sectionLabel}>Administración</Text>
                   </View>
-                  {menuItems.adminItems.map((item) => (
-                    <TouchableOpacity
-                      key={item.id}
-                      style={[
-                        styles.menuCard,
-                        item.isActive && styles.menuCardActive,
-                      ]}
-                      onPress={() => handleNavigate(item.route)}
-                      activeOpacity={0.7}
-                    >
-                      <View style={[styles.menuCardIconContainer, { backgroundColor: item.color + '15' }]}>
+                  {menuItems.adminItems.map((item) => {
+                    const showOrdersBadge = item.id === 'admin-pedidos' && pendingOrdersCount > 0;
+                    const showRequestsBadge = item.id === 'admin-solicitudes' && pendingRequestsCount > 0;
+                    const showBadge = showOrdersBadge || showRequestsBadge;
+                    const badgeCount = item.id === 'admin-pedidos' ? pendingOrdersCount : 
+                                      item.id === 'admin-solicitudes' ? pendingRequestsCount : 0;
+                    
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        style={[
+                          styles.menuCard,
+                          item.isActive && styles.menuCardActive,
+                        ]}
+                        onPress={() => handleNavigate(item.route)}
+                        activeOpacity={0.7}
+                      >
+                        <View style={[styles.menuCardIconContainer, { backgroundColor: item.color + '15' }]}>
+                          <IconSymbol
+                            name={item.icon as any}
+                            size={24}
+                            color={item.color}
+                          />
+                          {showBadge && (
+                            <View style={styles.menuCardBadge}>
+                              <Text style={styles.menuCardBadgeText}>
+                                {badgeCount > 99 ? '99+' : badgeCount}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                        <View style={styles.menuCardContent}>
+                          <View style={styles.menuCardTitleRow}>
+                            <Text style={[
+                              styles.menuCardTitle,
+                              item.isActive && styles.menuCardTitleActive,
+                            ]}>
+                              {item.title}
+                            </Text>
+                            {showBadge && (
+                              <View style={styles.menuCardBadgeInline}>
+                                <Text style={styles.menuCardBadgeInlineText}>
+                                  {badgeCount} {badgeCount === 1 ? 'pendiente' : 'pendientes'}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text style={styles.menuCardSubtitle}>
+                            {item.subtitle}
+                          </Text>
+                        </View>
                         <IconSymbol
-                          name={item.icon as any}
-                          size={24}
-                          color={item.color}
+                          name="chevron.right"
+                          size={20}
+                          color={item.isActive ? item.color : '#95a5a6'}
                         />
-                      </View>
-                      <View style={styles.menuCardContent}>
-                        <Text style={[
-                          styles.menuCardTitle,
-                          item.isActive && styles.menuCardTitleActive,
-                        ]}>
-                          {item.title}
-                        </Text>
-                        <Text style={styles.menuCardSubtitle}>
-                          {item.subtitle}
-                        </Text>
-                      </View>
-                      <IconSymbol
-                        name="chevron.right"
-                        size={20}
-                        color={item.isActive ? item.color : '#95a5a6'}
-                      />
-                    </TouchableOpacity>
-                  ))}
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               )}
             </>
@@ -477,33 +519,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#e9ecef',
-    backgroundColor: '#f8f9fa',
+    borderBottomColor: '#b91c1c',
+    backgroundColor: '#DC143C',
   },
   menuHeaderContent: {
     alignItems: 'center',
     position: 'relative',
   },
   logoContainer: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#e8f4f8',
+    width: 80,
+    height: 80,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
-    borderWidth: 2,
-    borderColor: '#0984e3',
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   menuTitle: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#2d3436',
+    color: '#fff',
     marginBottom: 4,
   },
   menuSubtitle: {
     fontSize: 13,
-    color: '#636e72',
+    color: '#fff',
+    opacity: 0.9,
   },
   userHeaderContainer: {
     flexDirection: 'row',
@@ -547,9 +590,9 @@ const styles = StyleSheet.create({
     right: 0,
     padding: 6,
     borderRadius: 20,
-    backgroundColor: '#fff',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
     borderWidth: 1,
-    borderColor: '#e9ecef',
+    borderColor: 'rgba(255, 255, 255, 0.3)',
   },
   menuItems: {
     flex: 1,
@@ -609,15 +652,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
+    position: 'relative',
   },
   menuCardContent: {
     flex: 1,
+  },
+  menuCardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+    marginBottom: 4,
   },
   menuCardTitle: {
     fontSize: 16,
     fontWeight: '600',
     color: '#2d3436',
-    marginBottom: 4,
   },
   menuCardTitleActive: {
     color: '#0984e3',
@@ -627,6 +677,36 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#95a5a6',
     lineHeight: 16,
+  },
+  menuCardBadge: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    backgroundColor: '#e74c3c',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  menuCardBadgeText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  menuCardBadgeInline: {
+    backgroundColor: '#f39c12',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12,
+  },
+  menuCardBadgeInlineText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '600',
   },
   menuFooter: {
     padding: 20,

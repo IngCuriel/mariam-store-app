@@ -10,6 +10,7 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -62,8 +63,13 @@ export default function LoginScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <IconSymbol name="bolt.fill" size={64} color="#0984e3" />
-            <Text style={styles.title}>Mariam Store</Text>
+            <View style={styles.logoContainer}>
+              <Image 
+                source={require('@/assets/images/icon.png')} 
+                style={styles.logoImage}
+                resizeMode="contain"
+              />
+            </View>
             <Text style={styles.subtitle}>Inicia sesión para continuar</Text>
           </View>
 
@@ -164,16 +170,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 40,
   },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#2d3436',
-    marginTop: 16,
-    marginBottom: 8,
+  logoContainer: {
+    width: 200,
+    height: 200,
+    marginBottom: 20,
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   subtitle: {
     fontSize: 16,
     color: '#636e72',
+    marginTop: 8,
   },
   form: {
     width: '100%',

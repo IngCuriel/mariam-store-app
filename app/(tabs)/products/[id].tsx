@@ -232,28 +232,16 @@ export default function ProductDetailScreen() {
             </View>
           )}
 
-          {/* Precio */}
-          <View style={styles.priceContainer}>
-            <Text style={styles.priceLabel}>Precio</Text>
-            <Text style={styles.priceValue}>
-              {formatPrice(getDisplayPrice())}
-              {selectedPresentation ? (
-                <Text style={styles.priceUnit}> / {selectedPresentation.name}</Text>
-              ) : (
+          {/* Precio - Solo mostrar si NO tiene presentaciones */}
+          {!hasPresentations && (
+            <View style={styles.priceContainer}>
+              <Text style={styles.priceLabel}>Precio</Text>
+              <Text style={styles.priceValue}>
+                {formatPrice(getDisplayPrice())}
                 <Text style={styles.priceUnit}> / unidad</Text>
-              )}
-            </Text>
-            {selectedPresentation && (
-              <View style={styles.presentationPriceBreakdown}>
-                <Text style={styles.presentationQuantity}>
-                  {selectedPresentation.quantity} {selectedPresentation.quantity === 1 ? 'unidad' : 'unidades'} × {formatPrice(selectedPresentation.unitPrice)} c/u
-                </Text>
-                <Text style={styles.presentationTotalNote}>
-                  = {formatPrice(selectedPresentation.quantity * selectedPresentation.unitPrice)} total
-                </Text>
-              </View>
-            )}
-          </View>
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Descripción */}
@@ -274,6 +262,7 @@ export default function ProductDetailScreen() {
               {product.presentations!.map((presentation, index) => {
                 const isSelected = selectedPresentation?.id === presentation.id;
                 const totalPrice = presentation.quantity * presentation.unitPrice;
+                const isBasePresentation = presentation.quantity === 1;
                 
                 return (
                   <TouchableOpacity
@@ -299,7 +288,12 @@ export default function ProductDetailScreen() {
                         ]}>
                           {presentation.name}
                         </Text>
-                        {presentation.isDefault && (
+                        {isBasePresentation && (
+                          <View style={styles.baseBadge}>
+                            <Text style={styles.baseBadgeText}>Base</Text>
+                          </View>
+                        )}
+                        {presentation.isDefault && !isBasePresentation && (
                           <View style={styles.defaultBadge}>
                             <Text style={styles.defaultBadgeText}>Por defecto</Text>
                           </View>
@@ -308,24 +302,52 @@ export default function ProductDetailScreen() {
                     </View>
                     
                     <View style={styles.presentationDetails}>
-                      <View style={styles.presentationDetailRow}>
-                        <Text style={styles.presentationDetailLabel}>Cantidad:</Text>
-                        <Text style={styles.presentationDetailValue}>
-                          {presentation.quantity} {presentation.quantity === 1 ? 'unidad' : 'unidades'}
-                        </Text>
-                      </View>
-                      <View style={styles.presentationDetailRow}>
-                        <Text style={styles.presentationDetailLabel}>Precio unitario:</Text>
-                        <Text style={styles.presentationDetailValue}>
-                          {formatPrice(presentation.unitPrice)}
-                        </Text>
-                      </View>
-                      <View style={styles.presentationDetailRow}>
-                        <Text style={styles.presentationDetailLabel}>Total:</Text>
-                        <Text style={styles.presentationTotalValue}>
-                          {formatPrice(totalPrice)}
-                        </Text>
-                      </View>
+                      {isBasePresentation ? (
+                        // Presentación base (1 unidad)
+                        <View style={styles.presentationBaseInfo}>
+                          <View style={styles.presentationBaseRow}>
+                            <IconSymbol name="number.circle.fill" size={18} color="#0984e3" />
+                            <Text style={styles.presentationBaseText}>
+                              1 unidad
+                            </Text>
+                          </View>
+                          <View style={styles.presentationBaseRow}>
+                            <IconSymbol name="dollarsign.circle.fill" size={18} color="#27ae60" />
+                            <Text style={styles.presentationBasePrice}>
+                              {formatPrice(presentation.unitPrice)} por unidad
+                            </Text>
+                          </View>
+                        </View>
+                      ) : (
+                        // Presentación en paquete (múltiples unidades)
+                        <View style={styles.presentationPackageInfo}>
+                          <View style={styles.presentationPackageHeader}>
+                            <Text style={styles.presentationPackageLabel}>Paquete de:</Text>
+                            <Text style={styles.presentationPackageQuantity}>
+                              {presentation.quantity} {presentation.quantity === 1 ? 'unidad' : 'unidades'}
+                            </Text>
+                          </View>
+                          <View style={styles.presentationPackageBreakdown}>
+                            <View style={styles.presentationPackageRow}>
+                              <Text style={styles.presentationPackageText}>
+                                {presentation.quantity} unidades × {formatPrice(presentation.unitPrice)} c/u
+                              </Text>
+                            </View>
+                            <View style={styles.presentationPackageTotal}>
+                              <Text style={styles.presentationPackageTotalLabel}>Total del paquete:</Text>
+                              <Text style={styles.presentationPackageTotalValue}>
+                                {formatPrice(totalPrice)}
+                              </Text>
+                            </View>
+                            <View style={styles.presentationPackageSavings}>
+                              <IconSymbol name="info.circle.fill" size={14} color="#f39c12" />
+                              <Text style={styles.presentationPackageSavingsText}>
+                                Precio por unidad: {formatPrice(presentation.unitPrice)}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+                      )}
                     </View>
                   </TouchableOpacity>
                 );
@@ -786,6 +808,106 @@ const styles = StyleSheet.create({
   },
   presentationTotalValue: {
     fontSize: 18,
+    color: '#0984e3',
+    fontWeight: 'bold',
+  },
+  // Estilos para presentación base (1 unidad)
+  presentationBaseInfo: {
+    gap: 10,
+    paddingTop: 8,
+  },
+  presentationBaseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  presentationBaseText: {
+    fontSize: 15,
+    color: '#2d3436',
+    fontWeight: '600',
+  },
+  presentationBasePrice: {
+    fontSize: 16,
+    color: '#27ae60',
+    fontWeight: 'bold',
+  },
+  // Estilos para presentación en paquete (múltiples unidades)
+  presentationPackageInfo: {
+    paddingTop: 8,
+    gap: 12,
+  },
+  presentationPackageHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  presentationPackageLabel: {
+    fontSize: 14,
+    color: '#636e72',
+    fontWeight: '600',
+  },
+  presentationPackageQuantity: {
+    fontSize: 16,
+    color: '#0984e3',
+    fontWeight: 'bold',
+  },
+  presentationPackageBreakdown: {
+    backgroundColor: '#f0f7ff',
+    borderRadius: 8,
+    padding: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: '#0984e3',
+    gap: 8,
+  },
+  presentationPackageRow: {
+    marginBottom: 4,
+  },
+  presentationPackageText: {
+    fontSize: 14,
+    color: '#2d3436',
+    fontWeight: '500',
+  },
+  presentationPackageTotal: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+    marginTop: 4,
+  },
+  presentationPackageTotalLabel: {
+    fontSize: 15,
+    color: '#2d3436',
+    fontWeight: '600',
+  },
+  presentationPackageTotalValue: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#0984e3',
+  },
+  presentationPackageSavings: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  presentationPackageSavingsText: {
+    fontSize: 12,
+    color: '#f39c12',
+    fontStyle: 'italic',
+  },
+  baseBadge: {
+    backgroundColor: '#e8f4f8',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#0984e3',
+  },
+  baseBadgeText: {
+    fontSize: 11,
     color: '#0984e3',
     fontWeight: 'bold',
   },

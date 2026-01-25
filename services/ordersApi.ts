@@ -7,6 +7,7 @@ export interface OrderItem {
   quantity: number;
   unitPrice: number;
   subtotal: number;
+  isAvailable: boolean | null; // null = no revisado, true = disponible, false = no disponible
 }
 
 export interface Order {
@@ -62,5 +63,15 @@ export const getOrderById = async (id: string | number): Promise<Order> => {
   const orderId = typeof id === 'string' ? id : id.toString();
   const response = await api.get(`/orders/${orderId}`);
   return response.data;
+};
+
+// Actualizar disponibilidad de items del pedido (solo admin)
+export const updateOrderItemsAvailability = async (
+  orderId: string | number,
+  items: Array<{ itemId: number; isAvailable: boolean | null }>
+): Promise<Order> => {
+  const id = typeof orderId === 'string' ? orderId : orderId.toString();
+  const response = await api.patch(`/orders/${id}/items-availability`, { items });
+  return response.data.order;
 };
 

@@ -10,6 +10,7 @@ import {
   RefreshControl,
   Dimensions,
   FlatList,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -29,6 +30,7 @@ export default function StoreScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [filtering, setFiltering] = useState(false);
   
   // Paginación
   const [totalProducts, setTotalProducts] = useState(0);
@@ -49,7 +51,7 @@ export default function StoreScreen() {
   const cartItemsCount = getTotalItems();
   
   // Nombre de la empresa/aplicación
-  const APP_NAME = 'Mariam Store';
+  const APP_NAME = 'Mini Super Curiel';
 
   useEffect(() => {
     loadData(true);
@@ -59,6 +61,10 @@ export default function StoreScreen() {
   useEffect(() => {
     const timeoutId = setTimeout(() => {
       if (!loading) {
+        // Activar indicador de filtrado solo si hay cambio de categoría o sucursal (no para búsqueda)
+        if (selectedCategory !== null || selectedBranch !== null) {
+          setFiltering(true);
+        }
         loadProductsOnly(true);
       }
     }, searchQuery ? 500 : 0); // Debounce de 500ms para búsqueda
@@ -89,7 +95,7 @@ export default function StoreScreen() {
           categoryId: selectedCategory || undefined,
           branch: selectedBranch || undefined,
         }),
-        getAllCategories(),
+        getAllCategories({ showInStore: true }),
         getAllBranches(),
       ]);
       
@@ -212,6 +218,7 @@ export default function StoreScreen() {
       // No mostrar alert para no interrumpir la experiencia
     } finally {
       setLoadingMore(false);
+      setFiltering(false);
     }
   };
 
@@ -270,9 +277,9 @@ export default function StoreScreen() {
             />
           </TouchableOpacity>
           
-          {/* Logo/Nombre de empresa */}
+          {/* Nombre de empresa */}
           <View style={styles.logoContainer}>
-            <Text style={styles.logoText}>{APP_NAME}</Text>
+            <Text style={styles.logoText}>Mi tienda Digital</Text>
           </View>
           
           {/* Icono de carrito */}
@@ -384,9 +391,17 @@ export default function StoreScreen() {
                   styles.categoryCardIcon,
                   selectedCategory === cat.id && styles.categoryCardIconActive
                 ]}>
-                  <Text style={styles.categoryCardEmoji}>
-                    {getCategoryEmoji(cat.name)}
-                  </Text>
+                  {cat.image ? (
+                    <Image
+                      source={{ uri: cat.image }}
+                      style={styles.categoryCardImage}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Text style={styles.categoryCardEmoji}>
+                      {getCategoryEmoji(cat.name)}
+                    </Text>
+                  )}
                 </View>
                 <Text style={[
                   styles.categoryCardName,
@@ -394,6 +409,11 @@ export default function StoreScreen() {
                 ]} numberOfLines={2}>
                   {cat.name}
                 </Text>
+                {cat.branch && (
+                  <Text style={styles.categoryCardBranch} numberOfLines={1}>
+                    {cat.branch}
+                  </Text>
+                )}
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -520,16 +540,23 @@ export default function StoreScreen() {
               <Text style={styles.loadingProductsText}>Buscando productos...</Text>
             </View>
           ) : (
-            <FlatList
-              data={products}
-              numColumns={2}
-              keyExtractor={(item) => item.id.toString()}
-              contentContainerStyle={styles.productsList}
-              columnWrapperStyle={styles.productsRow}
-              refreshControl={
-                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-              }
-              renderItem={({ item }) => <ProductCard product={item} />}
+            <View style={styles.productsListContainer}>
+              {filtering && (
+                <View style={styles.filteringOverlay}>
+                  <ActivityIndicator size="large" color="#DC143C" />
+                  <Text style={styles.filteringText}>Filtrando productos...</Text>
+                </View>
+              )}
+              <FlatList
+                data={products}
+                numColumns={2}
+                keyExtractor={(item) => item.id.toString()}
+                contentContainerStyle={styles.productsList}
+                columnWrapperStyle={styles.productsRow}
+                refreshControl={
+                  <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+                }
+                renderItem={({ item }) => <ProductCard product={item} />}
               ListFooterComponent={
                 hasMore ? (
                   <View style={styles.paginationContainer}>
@@ -559,7 +586,8 @@ export default function StoreScreen() {
                   </View>
                 ) : null
               }
-            />
+              />
+            </View>
           )}
         </>
       )}
@@ -632,17 +660,25 @@ function ProductCard({ product }: { product: Product }) {
           {product.category && (
             <Text style={styles.productCategory}>{product.category.name}</Text>
           )}
-          <View style={styles.productPriceContainer}>
-            <Text style={styles.productPrice}>
-              ${getDisplayPrice().toLocaleString('es-MX', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </Text>
-            {!hasPresentations && (
+          {/* Solo mostrar precio si NO tiene presentaciones */}
+          {!hasPresentations && (
+            <View style={styles.productPriceContainer}>
+              <Text style={styles.productPrice}>
+                ${getDisplayPrice().toLocaleString('es-MX', {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </Text>
               <Text style={styles.productPriceUnit}>unidad</Text>
-            )}
-          </View>
+            </View>
+          )}
+          {hasPresentations && (
+            <View style={styles.productPriceContainer}>
+              <Text style={styles.productPresentationsHint}>
+                Ver precios en detalle
+              </Text>
+            </View>
+          )}
           {product.inventory && product.inventory.trackInventory && (
             <Text style={styles.productStock}>
               Stock: {product.inventory.currentStock}
@@ -754,7 +790,7 @@ const styles = StyleSheet.create({
     color: '#7f8c8d',
   },
   header: {
-    backgroundColor: '#232f3e',
+    backgroundColor: '#DC143C',
     paddingHorizontal: 12,
     paddingTop: 10,
     paddingBottom: 10,
@@ -778,6 +814,8 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'flex-start',
     paddingLeft: 8,
+    height: 40,
+    justifyContent: 'center',
   },
   logoText: {
     fontSize: 18,
@@ -913,6 +951,17 @@ const styles = StyleSheet.create({
   categoryCardNameActive: {
     color: '#0984e3',
   },
+  categoryCardBranch: {
+    fontSize: 9,
+    color: '#95a5a6',
+    textAlign: 'center',
+    marginTop: 2,
+  },
+  categoryCardImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 24,
+  },
   filtersPanel: {
     backgroundColor: '#fff',
     padding: 16,
@@ -967,6 +1016,28 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 14,
     fontWeight: '600',
+  },
+  productsListContainer: {
+    flex: 1,
+    position: 'relative',
+  },
+  filteringOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    zIndex: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 12,
+  },
+  filteringText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#DC143C',
+    marginTop: 8,
   },
   productsList: {
     padding: 16,
@@ -1058,6 +1129,12 @@ const styles = StyleSheet.create({
     color: '#95a5a6',
     marginTop: 2,
     fontStyle: 'italic',
+  },
+  productPresentationsHint: {
+    fontSize: 12,
+    color: '#0984e3',
+    fontStyle: 'italic',
+    marginTop: 4,
   },
   productStock: {
     fontSize: 12,

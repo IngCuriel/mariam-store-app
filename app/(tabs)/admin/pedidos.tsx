@@ -17,6 +17,7 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { SideMenu } from '@/components/side-menu';
 import { useAuth } from '@/contexts/AuthContext';
 import { getOrders, Order } from '@/services/ordersApi';
+import { usePendingOrdersCount } from '@/hooks/usePendingOrdersCount';
 
 const STATUS_COLORS: Record<string, string> = {
   PENDIENTE: '#f39c12',
@@ -58,6 +59,7 @@ const STATUS_OPTIONS = [
 export default function AdminPedidosScreen() {
   const router = useRouter();
   const { isAdmin } = useAuth();
+  const { pendingCount } = usePendingOrdersCount();
   const [showMenu, setShowMenu] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -148,7 +150,17 @@ export default function AdminPedidosScreen() {
               color="#2d3436"
             />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>📦 Todos los Pedidos</Text>
+          <View style={styles.headerTitleContainer}>
+            <Text style={styles.headerTitle}>Todos los Pedidos</Text>
+            {pendingCount > 0 && (
+              <View style={styles.headerBadge}>
+                <IconSymbol name="bell.fill" size={14} color="#fff" />
+                <Text style={styles.headerBadgeText}>
+                  {pendingCount} {pendingCount === 1 ? 'pendiente' : 'pendientes'}
+                </Text>
+              </View>
+            )}
+          </View>
           <View style={{ width: 40 }} />
         </View>
         <View style={styles.loadingContainer}>
@@ -175,7 +187,17 @@ export default function AdminPedidosScreen() {
             color="#2d3436"
           />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>📦 Todos los Pedidos</Text>
+        <View style={styles.headerTitleContainer}>
+          <Text style={styles.headerTitle}>Todos los Pedidos</Text>
+          {pendingCount > 0 && (
+            <View style={styles.headerBadge}>
+              <IconSymbol name="bell.fill" size={14} color="#fff" />
+              <Text style={styles.headerBadgeText}>
+                {pendingCount} {pendingCount === 1 ? 'pendiente' : 'pendientes'}
+              </Text>
+            </View>
+          )}
+        </View>
         <TouchableOpacity
           onPress={() => setShowStatusFilter(true)}
           style={styles.filterButton}

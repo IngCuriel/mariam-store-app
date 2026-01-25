@@ -54,7 +54,8 @@ export default function EfectivoExpressScreen() {
   const amountNum = parseFloat(amount) || 0;
   const maxAmount = config?.maxAmount || 1000;
   const commissionPercentage = config?.commissionPercentage || 6.5;
-  const commission = amountNum > 0 ? Math.round((amountNum * commissionPercentage) / 100 * 100) / 100 : 0;
+  // Calcular comisión redondeando siempre hacia arriba a 2 decimales (centavos)
+  const commission = amountNum > 0 ? Math.ceil((amountNum * commissionPercentage) / 100 * 100) / 100 : 0;
   const totalToDeposit = amountNum + commission;
   const isValidAmount = amountNum > 0 && amountNum <= maxAmount;
   // Solo validar el monto, los datos del remitente y destinatario se pedirán después

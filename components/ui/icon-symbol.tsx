@@ -93,6 +93,7 @@ const MAPPING: Record<string, MaterialIconName> = {
   'eye.fill': 'visibility',
   'eye': 'visibility',
   'plus.circle.fill': 'add-circle',
+  'questionmark.circle.fill': 'help',
 };
 
 /**
@@ -116,8 +117,11 @@ export function IconSymbol({
   
   if (!iconName) {
     console.warn(`IconSymbol: No mapping found for "${name}". Using "help" as fallback.`);
-    return <MaterialIcons color={color} size={size} name="help" style={style} />;
+    return <MaterialIcons color={color || '#000'} size={size} name="help" style={style} />;
   }
   
-  return <MaterialIcons color={color} size={size} name={iconName} style={style} />;
+  // Asegurar que el color sea válido
+  const validColor = color || '#000';
+  
+  return <MaterialIcons color={validColor} size={size} name={iconName} style={style} />;
 }

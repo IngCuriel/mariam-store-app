@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { getOrderById, Order } from '@/services/ordersApi';
+import { getOrderById, Order, updateOrderItemsAvailability } from '@/services/ordersApi';
 import api from '@/app/api/api';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -58,6 +58,8 @@ export default function AdminOrderDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [updatingAvailability, setUpdatingAvailability] = useState(false);
+  const [itemAvailability, setItemAvailability] = useState<Record<number, boolean | null>>({});
 
   const loadOrder = async () => {
     if (!id) return;
@@ -66,6 +68,12 @@ export default function AdminOrderDetailScreen() {
       setLoading(true);
       const orderData = await getOrderById(id);
       setOrder(orderData);
+      // Inicializar estado de disponibilidad de items
+      const availabilityMap: Record<number, boolean | null> = {};
+      orderData.items.forEach(item => {
+        availabilityMap[item.id] = item.isAvailable ?? null;
+      });
+      setItemAvailability(availabilityMap);
     } catch (error: any) {
       console.error('Error cargando pedido:', error);
       if (error.response?.status === 404) {
@@ -121,6 +129,52 @@ export default function AdminOrderDetailScreen() {
         },
       ]
     );
+  };
+
+  const handleItemAvailabilityChange = async (itemId: number, isAvailable: boolean | null) => {
+    if (!order || order.status !== 'PENDIENTE') return;
+
+    // Actualizar estado local inmediatamente
+    setItemAvailability(prev => ({
+      ...prev,
+      [itemId]: isAvailable
+    }));
+
+    try {
+      setUpdatingAvailability(true);
+      await updateOrderItemsAvailability(order.id, [{ itemId, isAvailable }]);
+      await loadOrder(); // Recargar para obtener datos actualizados
+      Alert.alert('✅ Éxito', 'Disponibilidad actualizada');
+    } catch (error: any) {
+      // Revertir cambio local en caso de error
+      setItemAvailability(prev => ({
+        ...prev,
+        [itemId]: order.items.find(i => i.id === itemId)?.isAvailable ?? null
+      }));
+      Alert.alert('Error', error.response?.data?.error || 'No se pudo actualizar la disponibilidad');
+    } finally {
+      setUpdatingAvailability(false);
+    }
+  };
+
+  const handleSaveAllAvailability = async () => {
+    if (!order || order.status !== 'PENDIENTE') return;
+
+    const itemsToUpdate = order.items.map(item => ({
+      itemId: item.id,
+      isAvailable: itemAvailability[item.id] ?? null
+    }));
+
+    try {
+      setUpdatingAvailability(true);
+      await updateOrderItemsAvailability(order.id, itemsToUpdate);
+      await loadOrder();
+      Alert.alert('✅ Éxito', 'Disponibilidad de todos los items actualizada');
+    } catch (error: any) {
+      Alert.alert('Error', error.response?.data?.error || 'No se pudo actualizar la disponibilidad');
+    } finally {
+      setUpdatingAvailability(false);
+    }
   };
 
   const formatDate = (dateString: string) => {
@@ -291,9 +345,28 @@ export default function AdminOrderDetailScreen() {
 
         {/* Productos */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            Productos ({order.items.length})
-          </Text>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>
+              Productos ({order.items.length})
+            </Text>
+            {order.status === 'PENDIENTE' && (
+              <TouchableOpacity
+                style={[styles.saveAllButton, updatingAvailability && styles.saveAllButtonDisabled]}
+                onPress={handleSaveAllAvailability}
+                disabled={updatingAvailability}
+              >
+                <Text style={styles.saveAllButtonText}>Guardar Todo</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          {order.status === 'PENDIENTE' && (
+            <View style={styles.availabilityInfo}>
+              <IconSymbol name="info.circle.fill" size={16} color="#0984e3" />
+              <Text style={styles.availabilityInfoText}>
+                Marca la disponibilidad de cada producto. El cliente podrá ver esta información.
+              </Text>
+            </View>
+          )}
           {order.items.map((item, index) => (
             <View key={item.id} style={styles.productCard}>
               <View style={styles.productHeader}>
@@ -307,6 +380,97 @@ export default function AdminOrderDetailScreen() {
                   </Text>
                 </View>
               </View>
+              {order.status === 'PENDIENTE' ? (
+                <View style={styles.availabilityControls}>
+                  <Text style={styles.availabilityLabel}>Disponibilidad:</Text>
+                  <View style={styles.availabilityButtons}>
+                    <TouchableOpacity
+                      style={[
+                        styles.availabilityButton,
+                        (itemAvailability[item.id] === true) && styles.availabilityButtonActive,
+                        (itemAvailability[item.id] === true) && styles.availabilityButtonAvailable
+                      ]}
+                      onPress={() => handleItemAvailabilityChange(item.id, true)}
+                      disabled={updatingAvailability}
+                    >
+                      <IconSymbol 
+                        name="checkmark.circle.fill" 
+                        size={18} 
+                        color={(itemAvailability[item.id] === true) ? '#fff' : '#27ae60'} 
+                      />
+                      <Text style={[
+                        styles.availabilityButtonText,
+                        (itemAvailability[item.id] === true) && styles.availabilityButtonTextActive
+                      ]}>
+                        Disponible
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.availabilityButton,
+                        (itemAvailability[item.id] === false) && styles.availabilityButtonActive,
+                        (itemAvailability[item.id] === false) && styles.availabilityButtonUnavailable
+                      ]}
+                      onPress={() => handleItemAvailabilityChange(item.id, false)}
+                      disabled={updatingAvailability}
+                    >
+                      <IconSymbol 
+                        name="xmark.circle.fill" 
+                        size={18} 
+                        color={(itemAvailability[item.id] === false) ? '#fff' : '#e74c3c'} 
+                      />
+                      <Text style={[
+                        styles.availabilityButtonText,
+                        (itemAvailability[item.id] === false) && styles.availabilityButtonTextActive
+                      ]}>
+                        No Disponible
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.availabilityButton,
+                        (itemAvailability[item.id] === null) && styles.availabilityButtonActive,
+                        (itemAvailability[item.id] === null) && styles.availabilityButtonPending
+                      ]}
+                      onPress={() => handleItemAvailabilityChange(item.id, null)}
+                      disabled={updatingAvailability}
+                    >
+                      <IconSymbol 
+                        name="questionmark.circle.fill" 
+                        size={18} 
+                        color={(itemAvailability[item.id] === null) ? '#fff' : '#f39c12'} 
+                      />
+                      <Text style={[
+                        styles.availabilityButtonText,
+                        (itemAvailability[item.id] === null) && styles.availabilityButtonTextActive
+                      ]}>
+                        Pendiente
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.availabilityDisplay}>
+                  {item.isAvailable === true && (
+                    <View style={styles.availabilityBadgeAvailable}>
+                      <IconSymbol name="checkmark.circle.fill" size={16} color="#27ae60" />
+                      <Text style={styles.availabilityBadgeTextAvailable}>Disponible</Text>
+                    </View>
+                  )}
+                  {item.isAvailable === false && (
+                    <View style={styles.availabilityBadgeUnavailable}>
+                      <IconSymbol name="xmark.circle.fill" size={16} color="#e74c3c" />
+                      <Text style={styles.availabilityBadgeTextUnavailable}>No Disponible</Text>
+                    </View>
+                  )}
+                  {item.isAvailable === null && (
+                    <View style={styles.availabilityBadgePending}>
+                      <IconSymbol name="questionmark.circle.fill" size={16} color="#f39c12" />
+                      <Text style={styles.availabilityBadgeTextPending}>No Revisado</Text>
+                    </View>
+                  )}
+                </View>
+              )}
               <View style={styles.productFooter}>
                 <Text style={styles.productSubtotal}>
                   {formatPrice(item.subtotal)}
@@ -602,6 +766,143 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: '#fff',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  saveAllButton: {
+    backgroundColor: '#27ae60',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  saveAllButtonDisabled: {
+    opacity: 0.6,
+  },
+  saveAllButtonText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  availabilityInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#e8f4f8',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+  },
+  availabilityInfoText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#0984e3',
+    lineHeight: 18,
+  },
+  availabilityControls: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  availabilityLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2d3436',
+    marginBottom: 8,
+  },
+  availabilityButtons: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  availabilityButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 2,
+    borderColor: '#e0e0e0',
+    backgroundColor: '#fff',
+  },
+  availabilityButtonActive: {
+    borderWidth: 2,
+  },
+  availabilityButtonAvailable: {
+    borderColor: '#27ae60',
+    backgroundColor: '#27ae60',
+  },
+  availabilityButtonUnavailable: {
+    borderColor: '#e74c3c',
+    backgroundColor: '#e74c3c',
+  },
+  availabilityButtonPending: {
+    borderColor: '#f39c12',
+    backgroundColor: '#f39c12',
+  },
+  availabilityButtonText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#2d3436',
+  },
+  availabilityButtonTextActive: {
+    color: '#fff',
+  },
+  availabilityDisplay: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  availabilityBadgeAvailable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: '#d4edda',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  availabilityBadgeTextAvailable: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#27ae60',
+  },
+  availabilityBadgeUnavailable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: '#f8d7da',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  availabilityBadgeTextUnavailable: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#e74c3c',
+  },
+  availabilityBadgePending: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: '#fff3cd',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  availabilityBadgeTextPending: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#f39c12',
   },
 });
 

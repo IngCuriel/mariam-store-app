@@ -44,6 +44,8 @@ export interface Category {
   name: string;
   description: string | null;
   showInPOS: boolean;
+  showInStore: boolean;
+  image: string | null;
   branch: string | null;
 }
 
@@ -77,9 +79,13 @@ export const getAllProducts = async (params?: {
 };
 
 // Obtener todas las categorías
-export const getAllCategories = async (): Promise<Category[]> => {
+export const getAllCategories = async (params?: { showInStore?: boolean }): Promise<Category[]> => {
   try {
-    const response = await api.get('/products/categories/all');
+    const queryParams: any = {};
+    if (params?.showInStore) {
+      queryParams.showInStore = 'true';
+    }
+    const response = await api.get('/products/categories/all', { params: queryParams });
     return response.data;
   } catch (error) {
     console.error('Error obteniendo categorías:', error);
@@ -137,6 +143,33 @@ export const getProductsByBranch = async (
     return response.data;
   } catch (error) {
     console.error('Error obteniendo productos por sucursal:', error);
+    throw error;
+  }
+};
+
+// Actualizar categoría (solo admin)
+export const updateCategory = async (
+  id: string,
+  data: {
+    showInStore?: boolean;
+    image?: string | null;
+  }
+): Promise<Category> => {
+  try {
+    console.log(`📤 Actualizando categoría ${id} con datos:`, data);
+    const response = await api.patch(`/products/categories/${id}`, data);
+    console.log('📥 Respuesta del servidor:', response.data);
+    
+    if (!response.data || !response.data.category) {
+      throw new Error('Respuesta inválida del servidor');
+    }
+    
+    return response.data.category;
+  } catch (error: any) {
+    console.error('❌ Error actualizando categoría:', error);
+    if (error.response) {
+      console.error('Detalles del error:', error.response.data);
+    }
     throw error;
   }
 };

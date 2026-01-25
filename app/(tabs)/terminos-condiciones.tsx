@@ -45,14 +45,14 @@ export default function TerminosCondicionesScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>1. Aceptación de los Términos</Text>
             <Text style={styles.sectionText}>
-              Al acceder y utilizar la aplicación Mariam Store, usted acepta cumplir con estos términos y condiciones. Si no está de acuerdo con alguna parte de estos términos, no debe utilizar nuestros servicios.
+              Al acceder y utilizar la aplicación Mini Super Curiel, usted acepta cumplir con estos términos y condiciones. Si no está de acuerdo con alguna parte de estos términos, no debe utilizar nuestros servicios.
             </Text>
           </View>
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>2. Descripción del Servicio</Text>
             <Text style={styles.sectionText}>
-              Mariam Store es una plataforma digital que permite a los usuarios:
+              Mini Super Curiel es una plataforma digital que permite a los usuarios:
             </Text>
             <View style={styles.listContainer}>
               <Text style={styles.listItem}>• Realizar compras de productos disponibles en nuestro catálogo</Text>
@@ -111,14 +111,14 @@ export default function TerminosCondicionesScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>7. Propiedad Intelectual</Text>
             <Text style={styles.sectionText}>
-              Todo el contenido de la aplicación, incluyendo pero no limitado a textos, gráficos, logos, iconos, imágenes y software, es propiedad de Mariam Store o sus proveedores de contenido y está protegido por leyes de propiedad intelectual.
+              Todo el contenido de la aplicación, incluyendo pero no limitado a textos, gráficos, logos, iconos, imágenes y software, es propiedad de Mini Super Curiel o sus proveedores de contenido y está protegido por leyes de propiedad intelectual.
             </Text>
           </View>
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>8. Limitación de Responsabilidad</Text>
             <Text style={styles.sectionText}>
-              Mariam Store no será responsable por:
+              Mini Super Curiel no será responsable por:
             </Text>
             <View style={styles.listContainer}>
               <Text style={styles.listItem}>• Daños indirectos, incidentales o consecuentes</Text>
@@ -162,7 +162,7 @@ export default function TerminosCondicionesScreen() {
 
           <View style={styles.footer}>
             <Text style={styles.footerText}>
-              Al utilizar Mariam Store, usted reconoce que ha leído, entendido y acepta estar sujeto a estos términos y condiciones.
+              Al utilizar Mini Super Curiel, usted reconoce que ha leído, entendido y acepta estar sujeto a estos términos y condiciones.
             </Text>
           </View>
         </View>

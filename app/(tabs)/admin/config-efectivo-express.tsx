@@ -471,6 +471,27 @@ export default function ConfigEfectivoExpressScreen() {
                     {item.description && (
                       <Text style={styles.historyDescription}>{item.description}</Text>
                     )}
+                    {item.cashExpressRequest && (
+                      <View style={styles.historyRequestInfo}>
+                        <View style={styles.historyRequestRow}>
+                          <IconSymbol name="doc.text.fill" size={14} color="#0984e3" />
+                          <Text style={styles.historyRequestLabel}>Solicitud:</Text>
+                          <Text style={styles.historyRequestValue}>{item.cashExpressRequest.folio}</Text>
+                        </View>
+                        {item.cashExpressRequest.user && (
+                          <View style={styles.historyRequestRow}>
+                            <IconSymbol name="person.fill" size={14} color="#636e72" />
+                            <Text style={styles.historyRequestLabel}>Cliente:</Text>
+                            <Text style={styles.historyRequestValue}>{item.cashExpressRequest.user.name}</Text>
+                          </View>
+                        )}
+                        <View style={styles.historyRequestRow}>
+                          <IconSymbol name="dollarsign.circle.fill" size={14} color="#27ae60" />
+                          <Text style={styles.historyRequestLabel}>Monto:</Text>
+                          <Text style={styles.historyRequestValue}>{formatCurrency(item.cashExpressRequest.amount)}</Text>
+                        </View>
+                      </View>
+                    )}
                     <View style={styles.historyBalance}>
                       <Text style={styles.historyBalanceText}>
                         Saldo anterior: {formatCurrency(item.previousBalance)}
@@ -873,7 +894,7 @@ export default function ConfigEfectivoExpressScreen() {
                   style={styles.input}
                   value={bankAccountForm.beneficiaryName}
                   onChangeText={(text) => setBankAccountForm({ ...bankAccountForm, beneficiaryName: text })}
-                  placeholder="Ej: Mariam Store S.A. de C.V."
+                  placeholder="Ej: Mini Super Curiel"
                   placeholderTextColor="#95a5a6"
                 />
               </View>
@@ -1319,6 +1340,31 @@ const styles = StyleSheet.create({
   historyBalanceText: {
     fontSize: 12,
     color: '#95a5a6',
+  },
+  historyRequestInfo: {
+    backgroundColor: '#f0f7ff',
+    borderRadius: 6,
+    padding: 10,
+    marginTop: 8,
+    marginBottom: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#0984e3',
+  },
+  historyRequestRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  historyRequestLabel: {
+    fontSize: 12,
+    color: '#636e72',
+    fontWeight: '600',
+  },
+  historyRequestValue: {
+    fontSize: 12,
+    color: '#2d3436',
+    fontWeight: '600',
   },
   modalOverlay: {
     flex: 1,

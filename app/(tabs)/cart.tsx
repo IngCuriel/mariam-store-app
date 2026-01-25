@@ -178,19 +178,6 @@ export default function CartScreen() {
       </View>
 
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-
-        {/* Información de Entrega */}
-        <View style={styles.deliveryInfo}>
-          <View style={styles.deliveryInfoHeader}>
-            <IconSymbol name="calendar" size={20} color="#0984e3" />
-            <Text style={styles.deliveryInfoTitle}>Fecha y Hora Estimada de Recogida</Text>
-          </View>
-          <Text style={styles.deliveryInfoDate}>Pendiente de confirmación</Text>
-          <Text style={styles.deliveryInfoNote}>
-            Una vez confirmado tu pedido, podrás recogerlo en la tienda
-          </Text>
-        </View>
-
         {/* Lista de Productos */}
         <View style={styles.itemsContainer}>
           {items.map((item) => (
@@ -331,7 +318,7 @@ export default function CartScreen() {
         <View style={styles.processInfo}>
           <View style={styles.processInfoHeader}>
             <IconSymbol name="info.circle.fill" size={20} color="#0984e3" />
-            <Text style={styles.processInfoTitle}>¿Cómo funciona tu pedido?</Text>
+            <Text style={styles.processInfoTitle}>¿Cómo funciona?</Text>
           </View>
           <View style={styles.processSteps}>
             <View style={styles.processStep}>
@@ -339,9 +326,9 @@ export default function CartScreen() {
                 <Text style={styles.processStepNumberText}>1</Text>
               </View>
               <View style={styles.processStepContent}>
-                <Text style={styles.processStepTitle}>Genera tu cotización</Text>
+                <Text style={styles.processStepTitle}>Genera tu Pedido</Text>
                 <Text style={styles.processStepDescription}>
-                  Revisa tu pedido y genera la cotización. Esto no confirma disponibilidad.
+                  Revisa tu lista de productos y genera tu pedido. Esto no confirma disponibilidad.
                 </Text>
               </View>
             </View>
@@ -361,9 +348,9 @@ export default function CartScreen() {
                 <Text style={styles.processStepNumberText}>3</Text>
               </View>
               <View style={styles.processStepContent}>
-                <Text style={styles.processStepTitle}>Recoge tu pedido</Text>
+                <Text style={styles.processStepTitle}>Recoge tu pedido en la tienda o recibe en tu casa</Text>
                 <Text style={styles.processStepDescription}>
-                  Una vez confirmado, pasa por la tienda a recoger tu pedido.
+                  Una vez confirmado, pasa por la tienda a recoger tu pedido o recibe en tu casa con un costo de envío de 20 pesos.
                 </Text>
               </View>
             </View>
@@ -603,37 +590,6 @@ const styles = StyleSheet.create({
   },
   processWarningBold: {
     fontWeight: 'bold',
-  },
-  deliveryInfo: {
-    backgroundColor: '#fff',
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 8,
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#e0e0e0',
-  },
-  deliveryInfoHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  deliveryInfoTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#2d3436',
-  },
-  deliveryInfoDate: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#0984e3',
-    marginBottom: 4,
-  },
-  deliveryInfoNote: {
-    fontSize: 12,
-    color: '#636e72',
   },
   itemsContainer: {
     paddingHorizontal: 16,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { getOrderById, Order } from '@/services/ordersApi';
 
@@ -47,7 +48,7 @@ export default function OrderDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadOrder = async () => {
+  const loadOrder = useCallback(async () => {
     if (!id) return;
     
     try {
@@ -63,11 +64,20 @@ export default function OrderDetailScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [id]);
 
+  // Cargar cuando cambia el id
   useEffect(() => {
     loadOrder();
-  }, [id]);
+  }, [loadOrder]);
+
+  // Recargar cada vez que la pantalla recibe foco (cuando se navega a ella)
+  useFocusEffect(
+    useCallback(() => {
+      // Recargar los datos cada vez que se enfoca la pantalla
+      loadOrder();
+    }, [loadOrder])
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -223,6 +233,14 @@ export default function OrderDetailScreen() {
           <Text style={styles.sectionTitle}>
             Productos ({order.items.length})
           </Text>
+          {order.status === 'PENDIENTE' && (
+            <View style={styles.availabilityNotice}>
+              <IconSymbol name="info.circle.fill" size={16} color="#0984e3" />
+              <Text style={styles.availabilityNoticeText}>
+                El administrador está revisando la disponibilidad de tus productos. Puedes ver el estado de cada uno abajo.
+              </Text>
+            </View>
+          )}
           {order.items.map((item, index) => (
             <View key={item.id} style={styles.productCard}>
               <View style={styles.productHeader}>
@@ -236,6 +254,34 @@ export default function OrderDetailScreen() {
                   </Text>
                 </View>
               </View>
+              {order.status === 'PENDIENTE' && (
+                <View style={styles.availabilityStatus}>
+                  {item.isAvailable === true && (
+                    <View style={styles.availabilityBadgeAvailable}>
+                      <IconSymbol name="checkmark.circle.fill" size={18} color="#27ae60" />
+                      <Text style={styles.availabilityBadgeTextAvailable}>
+                        ✓ Disponible en inventario
+                      </Text>
+                    </View>
+                  )}
+                  {item.isAvailable === false && (
+                    <View style={styles.availabilityBadgeUnavailable}>
+                      <IconSymbol name="xmark.circle.fill" size={18} color="#e74c3c" />
+                      <Text style={styles.availabilityBadgeTextUnavailable}>
+                        ✗ No disponible en inventario
+                      </Text>
+                    </View>
+                  )}
+                  {item.isAvailable === null && (
+                    <View style={styles.availabilityBadgePending}>
+                      <IconSymbol name="questionmark.circle.fill" size={18} color="#f39c12" />
+                      <Text style={styles.availabilityBadgeTextPending}>
+                        ⏳ Pendiente de revisión
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
               <View style={styles.productFooter}>
                 <Text style={styles.productSubtotal}>
                   {formatPrice(item.subtotal)}
@@ -266,7 +312,7 @@ export default function OrderDetailScreen() {
         <View style={styles.infoCard}>
           <IconSymbol name="info.circle.fill" size={20} color="#0984e3" />
           <Text style={styles.infoCardText}>
-            {order.status === 'PENDIENTE' && 'Tu pedido está pendiente de confirmación. La tienda revisará la disponibilidad y te contactará pronto.'}
+            {order.status === 'PENDIENTE' && 'Tu pedido está pendiente de confirmación. El administrador está revisando la disponibilidad de los productos. Si algún producto no está disponible, puedes contactar a la tienda para cambiarlo o agregar otro producto.'}
             {order.status === 'CONFIRMADO' && 'Tu pedido ha sido confirmado. La tienda está preparando tus productos.'}
             {order.status === 'EN_PREPARACION' && 'Tu pedido está en preparación. Te notificaremos cuando esté listo.'}
             {order.status === 'LISTO' && '¡Tu pedido está listo! Puedes pasar a recogerlo en la tienda.'}
@@ -520,6 +566,72 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#2d3436',
     lineHeight: 20,
+  },
+  availabilityNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#e8f4f8',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+  },
+  availabilityNoticeText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#0984e3',
+    lineHeight: 18,
+  },
+  availabilityStatus: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#e0e0e0',
+  },
+  availabilityBadgeAvailable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#d4edda',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+  },
+  availabilityBadgeTextAvailable: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#27ae60',
+  },
+  availabilityBadgeUnavailable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#f8d7da',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+  },
+  availabilityBadgeTextUnavailable: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#e74c3c',
+  },
+  availabilityBadgePending: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fff3cd',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+  },
+  availabilityBadgeTextPending: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#f39c12',
   },
 });
 

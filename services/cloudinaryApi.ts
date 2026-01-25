@@ -11,9 +11,10 @@ export interface CloudinarySignature {
 
 /**
  * Obtiene la signature de Cloudinary para upload seguro
+ * @param folder - Carpeta donde se guardará la imagen (opcional)
  */
-export const getCloudinarySignature = async (): Promise<CloudinarySignature> => {
-  const response = await api.post('/cloudinary/signature');
+export const getCloudinarySignature = async (folder?: string): Promise<CloudinarySignature> => {
+  const response = await api.post('/cloudinary/signature', folder ? { folder } : {});
   return response.data;
 };
 
@@ -24,11 +25,12 @@ export const getCloudinarySignature = async (): Promise<CloudinarySignature> => 
  */
 export const uploadImageToCloudinary = async (
   imageUri: string,
+  folder?: string,
   onProgress?: (progress: number) => void
 ): Promise<string> => {
   try {
     // 1. Obtener signature del backend
-    const signatureData = await getCloudinarySignature();
+    const signatureData = await getCloudinarySignature(folder);
 
     // 2. Preparar FormData para Cloudinary
     const formData = new FormData();
